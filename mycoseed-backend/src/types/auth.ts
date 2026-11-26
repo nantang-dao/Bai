@@ -18,6 +18,8 @@ export interface User
     encrypted_keys?: any
     // Semi 用户关联
     semi_id?: string  // Semi 用户 ID (TSID)
+    // 软注销
+    deleted_at?: string | null
 }
 
 export interface AuthToken

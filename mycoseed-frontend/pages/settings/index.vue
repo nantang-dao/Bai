@@ -64,6 +64,88 @@
       </div>
     </section>
 
+    <!-- 账号安全：绑定 / 解绑 / 注销 -->
+    <section class="px-4 mt-6" data-testid="account-security">
+      <h3 class="text-sm font-bold text-text-body mb-2">账号安全</h3>
+      <div class="bg-card rounded-2xl shadow-soft overflow-hidden border border-border">
+        <div class="flex items-center gap-3 px-4 py-4 border-b border-border">
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">📱</span>
+          <div class="flex-1 text-left min-w-0">
+            <div class="font-medium text-text-title">手机号</div>
+            <div class="text-sm text-text-placeholder truncate">{{ hasPhone ? maskPhone(user?.phone) : '未绑定' }}</div>
+          </div>
+          <button
+            v-if="!hasPhone"
+            type="button"
+            data-testid="bind-phone"
+            class="text-sm font-medium text-blue-600 px-2 py-1"
+            @click="openBindModal('phone')"
+          >绑定</button>
+          <button
+            v-else
+            type="button"
+            data-testid="unbind-phone"
+            class="text-sm font-medium text-slate-500 px-2 py-1"
+            @click="confirmUnbind('phone')"
+          >解绑</button>
+        </div>
+        <div class="flex items-center gap-3 px-4 py-4 border-b border-border">
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">✉️</span>
+          <div class="flex-1 text-left min-w-0">
+            <div class="font-medium text-text-title">邮箱</div>
+            <div class="text-sm text-text-placeholder truncate">{{ hasEmail ? maskEmail(user?.email) : '未绑定' }}</div>
+          </div>
+          <button
+            v-if="!hasEmail"
+            type="button"
+            data-testid="bind-email"
+            class="text-sm font-medium text-blue-600 px-2 py-1"
+            @click="openBindModal('email')"
+          >绑定</button>
+          <button
+            v-else
+            type="button"
+            data-testid="unbind-email"
+            class="text-sm font-medium text-slate-500 px-2 py-1"
+            @click="confirmUnbind('email')"
+          >解绑</button>
+        </div>
+        <div class="flex items-center gap-3 px-4 py-4 border-b border-border">
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">🔗</span>
+          <div class="flex-1 text-left min-w-0">
+            <div class="font-medium text-text-title">Semi</div>
+            <div class="text-sm text-text-placeholder truncate">{{ hasSemi ? '已关联' : '未关联' }}</div>
+          </div>
+          <button
+            v-if="!hasSemi"
+            type="button"
+            data-testid="bind-semi"
+            class="text-sm font-medium text-blue-600 px-2 py-1"
+            @click="linkSemi"
+          >关联</button>
+          <button
+            v-else
+            type="button"
+            data-testid="unbind-semi"
+            class="text-sm font-medium text-slate-500 px-2 py-1"
+            @click="confirmUnbind('semi')"
+          >解绑</button>
+        </div>
+        <button
+          type="button"
+          data-testid="delete-account"
+          class="w-full flex items-center gap-3 px-4 py-4 active:bg-input-bg transition-colors text-left"
+          @click="showDeleteModal = true"
+        >
+          <span class="w-10 h-10 rounded-xl bg-red-50 flex items-center justify-center text-xl">⚠️</span>
+          <div class="flex-1">
+            <div class="font-medium text-destructive">注销账号</div>
+            <div class="text-sm text-text-placeholder">仅注销 BAI，不影响 Semi</div>
+          </div>
+        </button>
+      </div>
+    </section>
+
     <!-- 社区管理（仅当前社区管理员可见） -->
     <section v-if="communityStore.currentCommunityId && isCommunityAdmin" class="px-4 mt-6">
       <h3 class="text-sm font-bold text-text-body mb-2">社区管理</h3>
@@ -258,6 +340,114 @@
     </Transition>
 
     <!-- 登出确认弹窗 -->
+    <!-- bind phone/email modal -->
+    <Transition name="modal">
+      <div
+        v-if="showBindModal"
+        class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        data-testid="bind-modal"
+        @click.self="closeBindModal"
+      >
+        <div class="bg-card rounded-3xl shadow-soft-lg p-6 max-w-sm w-full">
+          <h3 class="text-xl font-bold text-text-title mb-4">
+            {{ bindKind === 'phone' ? '绑定手机号' : '绑定邮箱' }}
+          </h3>
+          <div class="space-y-3 mb-4">
+            <input
+              v-if="bindKind === 'phone'"
+              v-model="bindIdentifier"
+              data-testid="bind-identifier"
+              type="tel"
+              maxlength="11"
+              placeholder="11 位手机号"
+              class="w-full h-11 px-3 bg-input-bg border border-border rounded-xl"
+              :disabled="bindLoading"
+            />
+            <input
+              v-else
+              v-model="bindIdentifier"
+              data-testid="bind-identifier"
+              type="email"
+              placeholder="name@example.com"
+              class="w-full h-11 px-3 bg-input-bg border border-border rounded-xl"
+              :disabled="bindLoading"
+            />
+            <div class="flex gap-2">
+              <input
+                v-model="bindCode"
+                data-testid="bind-code"
+                type="text"
+                maxlength="6"
+                placeholder="6 位验证码"
+                class="flex-1 h-11 px-3 bg-input-bg border border-border rounded-xl"
+                :disabled="bindLoading"
+              />
+              <button
+                type="button"
+                data-testid="bind-send-code"
+                class="shrink-0 h-11 px-3 rounded-xl border border-border text-sm text-blue-600 disabled:opacity-50"
+                :disabled="bindLoading || bindCountdown > 0 || !canSendBindCode"
+                @click="sendBindCode"
+              >
+                {{ bindCountdown > 0 ? `${bindCountdown}s` : '获取验证码' }}
+              </button>
+            </div>
+          </div>
+          <p v-if="bindError" class="text-destructive text-sm mb-3">{{ bindError }}</p>
+          <div class="flex gap-3">
+            <PixelButton variant="secondary" block :disabled="bindLoading" @click="closeBindModal">取消</PixelButton>
+            <PixelButton
+              variant="primary"
+              block
+              data-testid="bind-submit"
+              :disabled="bindLoading || !canSubmitBind"
+              @click="submitBind"
+            >
+              {{ bindLoading ? '提交中...' : '确认绑定' }}
+            </PixelButton>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- delete account modal -->
+    <Transition name="modal">
+      <div
+        v-if="showDeleteModal"
+        class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+        data-testid="delete-modal"
+        @click.self="showDeleteModal = false"
+      >
+        <div class="bg-card rounded-3xl shadow-soft-lg p-6 max-w-sm w-full">
+          <h3 class="text-xl font-bold text-text-title mb-2">注销 BAI 账号</h3>
+          <p class="text-sm text-text-body mb-3">
+            注销后将无法登录本账号；手机号/邮箱可被重新注册。不影响你的 Semi 账号。
+          </p>
+          <p class="text-sm text-text-placeholder mb-2">请输入「注销」确认：</p>
+          <input
+            v-model="deleteConfirmText"
+            data-testid="delete-confirm-input"
+            type="text"
+            class="w-full h-11 px-3 mb-3 bg-input-bg border border-border rounded-xl"
+            placeholder="注销"
+          />
+          <p v-if="deleteError" class="text-destructive text-sm mb-3">{{ deleteError }}</p>
+          <div class="flex gap-3">
+            <PixelButton variant="secondary" block :disabled="deleteLoading" @click="showDeleteModal = false">取消</PixelButton>
+            <PixelButton
+              variant="primary"
+              block
+              data-testid="delete-confirm"
+              :disabled="deleteLoading || deleteConfirmText !== '注销'"
+              @click="confirmDeleteAccount"
+            >
+              {{ deleteLoading ? '注销中...' : '确认注销' }}
+            </PixelButton>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
     <Transition name="modal">
       <div
         v-if="showLogoutModal"
@@ -280,6 +470,7 @@
 <script setup lang="ts">
 import PixelButton from '~/components/pixel/PixelButton.vue'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
+import { apiUrl, resolvePublicApiBase } from '~/utils/publicApiBase'
 
 definePageMeta({
   layout: 'default',
@@ -287,6 +478,7 @@ definePageMeta({
 })
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const communityStore = useCommunityStore()
 const isCommunityAdmin = computed(() => {
@@ -295,7 +487,16 @@ const isCommunityAdmin = computed(() => {
 })
 const isSuperAdmin = computed(() => communityStore.currentCommunity?.myRole === 'super_admin')
 const toast = useToast()
-const { updateUserProfile, getMe } = useApi()
+const {
+  updateUserProfile,
+  getMe,
+  linkSendSms,
+  linkPhone,
+  linkSendEmail,
+  linkEmail,
+  unlinkLoginMethod,
+  softDeleteAccount,
+} = useApi()
 const {
   uploading: profileUploading,
   previewUrl: profilePreviewUrl,
@@ -305,6 +506,166 @@ const {
 } = useFileUpload()
 
 const showLogoutModal = ref(false)
+const showBindModal = ref(false)
+const showDeleteModal = ref(false)
+const bindKind = ref<'phone' | 'email'>('phone')
+const bindIdentifier = ref('')
+const bindCode = ref('')
+const bindLoading = ref(false)
+const bindError = ref('')
+const bindCountdown = ref(0)
+let bindTimer: ReturnType<typeof setInterval> | null = null
+const deleteConfirmText = ref('')
+const deleteLoading = ref(false)
+const deleteError = ref('')
+
+const hasPhone = computed(() => !!(user.value as any)?.phone || !!(user.value as any)?.hasPhone)
+const hasEmail = computed(() => !!(user.value as any)?.email || !!(user.value as any)?.hasEmail)
+const hasSemi = computed(() => !!(user.value as any)?.semi_id || !!(user.value as any)?.hasSemi)
+
+const canSendBindCode = computed(() => {
+  if (bindKind.value === 'phone') return /^\d{11}$/.test(bindIdentifier.value.trim())
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bindIdentifier.value.trim())
+})
+const canSubmitBind = computed(() => canSendBindCode.value && /^\d{6}$/.test(bindCode.value.trim()))
+
+const maskPhone = (p?: string) => {
+  if (!p || p.length < 7) return p || ''
+  return p.slice(0, 3) + '****' + p.slice(-4)
+}
+const maskEmail = (e?: string) => {
+  if (!e || !e.includes('@')) return e || ''
+  const [a, b] = e.split('@')
+  return (a.slice(0, 2) || '*') + '***@' + b
+}
+
+const refreshMe = async () => {
+  const me = await getMe()
+  userStore.setUser({
+    ...me,
+    userType: (me as any).userType || 'member',
+  })
+}
+
+const openBindModal = (kind: 'phone' | 'email') => {
+  bindKind.value = kind
+  bindIdentifier.value = ''
+  bindCode.value = ''
+  bindError.value = ''
+  showBindModal.value = true
+}
+const closeBindModal = () => {
+  showBindModal.value = false
+  bindLoading.value = false
+}
+
+const startBindCountdown = () => {
+  if (bindTimer) clearInterval(bindTimer)
+  bindCountdown.value = 60
+  bindTimer = setInterval(() => {
+    bindCountdown.value -= 1
+    if (bindCountdown.value <= 0 && bindTimer) {
+      clearInterval(bindTimer)
+      bindTimer = null
+    }
+  }, 1000)
+}
+
+const sendBindCode = async () => {
+  if (!canSendBindCode.value || bindCountdown.value > 0) return
+  bindLoading.value = true
+  bindError.value = ''
+  try {
+    if (bindKind.value === 'phone') {
+      const data = await linkSendSms(bindIdentifier.value.trim())
+      if (data.code) bindCode.value = String(data.code)
+    } else {
+      const data = await linkSendEmail(bindIdentifier.value.trim())
+      if (data.code) bindCode.value = String(data.code)
+    }
+    startBindCountdown()
+    toast.add({ title: '验证码已发送', color: 'green' })
+  } catch (e: any) {
+    bindError.value = e.message || '发送失败'
+  } finally {
+    bindLoading.value = false
+  }
+}
+
+const submitBind = async () => {
+  if (!canSubmitBind.value) return
+  bindLoading.value = true
+  bindError.value = ''
+  try {
+    if (bindKind.value === 'phone') {
+      await linkPhone(bindIdentifier.value.trim(), bindCode.value.trim())
+    } else {
+      await linkEmail(bindIdentifier.value.trim(), bindCode.value.trim())
+    }
+    await refreshMe()
+    closeBindModal()
+    toast.add({ title: '绑定成功', color: 'green' })
+  } catch (e: any) {
+    bindError.value = e.message || '绑定失败'
+  } finally {
+    bindLoading.value = false
+  }
+}
+
+const confirmUnbind = async (method: 'phone' | 'email' | 'semi') => {
+  if (!confirm(method === 'semi' ? '确定解绑 Semi？' : '确定解绑该登录方式？')) return
+  try {
+    await unlinkLoginMethod(method)
+    await refreshMe()
+    toast.add({ title: '已解绑', color: 'green' })
+  } catch (e: any) {
+    toast.add({ title: '解绑失败', description: e.message, color: 'red' })
+  }
+}
+
+const linkSemi = () => {
+  const config = useRuntimeConfig()
+  const base = resolvePublicApiBase(config.public.apiUrl as string)
+  const returnOrigin = encodeURIComponent(window.location.origin)
+  window.location.href = apiUrl(`/api/auth/semi/login?mode=link&return_origin=${returnOrigin}`, base)
+}
+
+const confirmDeleteAccount = async () => {
+  if (deleteConfirmText.value !== '注销') return
+  deleteLoading.value = true
+  deleteError.value = ''
+  try {
+    await softDeleteAccount()
+    showDeleteModal.value = false
+    await userStore.signout()
+    if (typeof window !== 'undefined') {
+      localStorage.clear()
+      sessionStorage.clear()
+    }
+    toast.add({ title: '账号已注销', color: 'green' })
+    await router.replace('/auth/login')
+  } catch (e: any) {
+    deleteError.value = e.message || '注销失败'
+  } finally {
+    deleteLoading.value = false
+  }
+}
+
+onMounted(() => {
+  const q = route.query
+  if (q.linked === 'semi') {
+    toast.add({ title: 'Semi 关联成功', color: 'green' })
+    refreshMe().catch(() => {})
+  }
+  if (typeof q.link_error === 'string' && q.link_error) {
+    toast.add({ title: '关联失败', description: decodeURIComponent(q.link_error), color: 'red' })
+  }
+})
+
+onBeforeUnmount(() => {
+  if (bindTimer) clearInterval(bindTimer)
+})
+
 const showProfileModal = ref(false)
 const profileAvatarInput = ref<HTMLInputElement | null>(null)
 const profileSaving = ref(false)

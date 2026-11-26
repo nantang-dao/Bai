@@ -26,6 +26,32 @@ if (nodeEnv === 'development') {
   console.log(`🚀 生产环境：优先使用平台环境变量`)
 }
 
+// Node fetch/undici 默认不读系统代理；本机有 HTTP(S)_PROXY 时挂上，否则连不上外网 Supabase。
+// EnvHttpProxyAgent 会尊重 NO_PROXY（localhost 直连）。
+const proxyUrl = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.ALL_PROXY
+if (proxyUrl) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const undici = require('undici') as typeof import('undici') & {
+      EnvHttpProxyAgent?: new (opts?: { httpProxy?: string; httpsProxy?: string; noProxy?: string }) => unknown
+    }
+    if (undici.EnvHttpProxyAgent) {
+      undici.setGlobalDispatcher(
+        new undici.EnvHttpProxyAgent({
+          httpProxy: process.env.HTTP_PROXY || process.env.ALL_PROXY,
+          httpsProxy: process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.ALL_PROXY,
+          noProxy: process.env.NO_PROXY || 'localhost,127.0.0.1',
+        }) as any
+      )
+    } else {
+      undici.setGlobalDispatcher(new undici.ProxyAgent(proxyUrl))
+    }
+    console.log(`🌐 已启用 HTTP 代理: ${proxyUrl}`)
+  } catch (err) {
+    console.warn('Failed to enable HTTP proxy for undici:', err)
+  }
+}
+
 export const NODE_ENV = nodeEnv
 
 export const DEV_BYPASS_AUTH = process.env.DEV_BYPASS_AUTH === 'true' && nodeEnv !== 'production'

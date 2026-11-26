@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express'
 import { supabase } from '../services/supabase'  
 import { User } from '../types/auth'
 import { getSession } from '../services/session'
+import { isSoftDeletedUser } from '../utils/userSoftDelete'
 
 export interface MulterFile {
     fieldname: string
@@ -34,7 +35,7 @@ export const authenticate = async (req:AuthRequest,res:Response,next:NextFunctio
                     .select('*')
                     .eq('id', session.uid)
                     .single()
-                if (!userError && user) {
+                if (!userError && user && !isSoftDeletedUser(user)) {
                     req.user = user as User
                     return next()
                 }
@@ -70,7 +71,7 @@ export const authenticate = async (req:AuthRequest,res:Response,next:NextFunctio
             .eq('id',authToken.user_id)
             .single()
         
-        if(userError || !user)
+        if(userError || !user || isSoftDeletedUser(user))
         {
             return res.status(401).json({result:'error',message:'User not found'})
         }
@@ -97,7 +98,7 @@ export const optionalAuthenticate = async (req: AuthRequest, res: Response, next
                     .select('*')
                     .eq('id', session.uid)
                     .single()
-                if (!userError && user) {
+                if (!userError && user && !isSoftDeletedUser(user)) {
                     req.user = user as User
                     return next()
                 }
@@ -119,7 +120,7 @@ export const optionalAuthenticate = async (req: AuthRequest, res: Response, next
             .select('*')
             .eq('id', authToken.user_id)
             .single()
-        if (userError || !user) return next()
+        if (userError || !user || isSoftDeletedUser(user)) return next()
         req.user = user as User
         next()
     } catch (_) {

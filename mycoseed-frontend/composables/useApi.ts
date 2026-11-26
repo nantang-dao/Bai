@@ -18,11 +18,19 @@ export const useApi = () => {
     
     // 认证相关 API
     sendSMS: (phone: string) => api.sendSMS(phone, apiBaseUrl),
+    sendEmailCode: (email: string) => api.sendEmailCode(email, apiBaseUrl),
     signIn: (identifier: string, code: string) => api.signIn(identifier, code, apiBaseUrl),
     signInWithEmail: (email: string, code: string, userType?: 'member' | 'community') => 
       api.signInWithEmail(email, code, apiBaseUrl, userType),
     devLogin: (userIndex: number) => api.devLogin(userIndex, apiBaseUrl),  // [DEV_BYPASS]
     getMe: () => api.getMe(apiBaseUrl),
+    linkSendSms: (phone: string) => api.linkSendSms(phone, apiBaseUrl),
+    linkPhone: (phone: string, code: string) => api.linkPhone(phone, code, apiBaseUrl),
+    linkSendEmail: (email: string) => api.linkSendEmail(email, apiBaseUrl),
+    linkEmail: (email: string, code: string) => api.linkEmail(email, code, apiBaseUrl),
+    unlinkLoginMethod: (method: 'phone' | 'email' | 'semi') =>
+      api.unlinkLoginMethod(method, apiBaseUrl),
+    softDeleteAccount: () => api.softDeleteAccount(apiBaseUrl),
     
     getActivityFeed: () => api.getActivityFeed(),
     // 任务相关 API
@@ -162,7 +170,6 @@ export const useApi = () => {
     getFinalReward: api.getFinalReward,
     updateUserProfile: (userId: string | number, profile: UserProfile) => api.updateUserProfile(userId, profile, apiBaseUrl),
     updateCommunityProfile: api.updateCommunityProfile,
-    sendEmailCode: api.sendEmailCode,
   }
 }
 

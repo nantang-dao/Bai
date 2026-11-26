@@ -2,13 +2,40 @@ import {Request,Response} from 'express'
 import {AuthRequest} from '../middleware/auth'
 import {supabase} from '../services/supabase'
 import {sendSMS} from '../services/sms'
+import {sendEmailCode} from '../services/email'
 import {User,SignInRequest} from '../types/auth'
 import {DEV_BYPASS_AUTH} from '../config/env'
 import crypto from 'crypto'
 import { promisify } from 'util'
-import { clearPkceCookie, clearSessionCookie, createPkceCookie, createSessionCookie, getPkceCookie } from '../services/session'
+import { clearPkceCookie, clearSessionCookie, createPkceCookie, createSessionCookie, getPkceCookie, getSession } from '../services/session'
 import { getDefaultFrontendOrigin, resolveReturnOrigin } from '../utils/frontendOrigins'
 import { cookieOptsForFrontend } from '../utils/sessionCookieOpts'
+import { linkSemiToUser } from './accountSecurityController'
+
+/** 为手机/邮箱/开发者登录写入 mycoseed_sid（与 Semi OAuth 对齐） */
+const attachSessionCookie = (req: Request, res: Response, userId: string) => {
+    const sessionSecret = process.env.SESSION_SECRET
+    if (!sessionSecret) return
+
+    const redirectUri = process.env.REDIRECT_URI || ''
+    const bodyOrigin =
+        typeof (req.body as { return_origin?: string })?.return_origin === 'string'
+            ? (req.body as { return_origin?: string }).return_origin
+            : undefined
+    const returnOrigin = resolveReturnOrigin(req.headers.origin as string | undefined, bodyOrigin)
+    let { secure, sameSite, domain } = cookieOptsForFrontend(redirectUri, returnOrigin)
+    if (returnOrigin.startsWith('http://')) secure = false
+
+    const sessionCookie = createSessionCookie({
+        userId,
+        sessionSecret,
+        secure,
+        sameSite,
+        domain,
+        maxAgeSeconds: Number(process.env.SESSION_MAX_AGE_SECONDS || String(60 * 60 * 24 * 30)),
+    })
+    res.setHeader('Set-Cookie', sessionCookie)
+}
 
 // 使用 Node.js 内置的 crypto 进行密码哈希（使用 pbkdf2）
 const pbkdf2Async = promisify(crypto.pbkdf2)
@@ -226,6 +253,8 @@ export const signInController = async(req:Request, res:Response)=>
         
         if(tokenError) throw tokenError
 
+        attachSessionCookie(req, res, user.id)
+
         res.json
         ({
             result: 'ok',
@@ -238,6 +267,121 @@ export const signInController = async(req:Request, res:Response)=>
     {
         console.error('Sign in error:',error)
         res.status(500).json({result:'error',message: error.message || 'Failed to sign in'})
+    }
+}
+
+const isValidEmail = (email: string): boolean =>
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+
+/** POST /api/auth/send-email */
+export const sendEmailController = async (req: Request, res: Response) => {
+    try {
+        const raw = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+        if (!raw || !isValidEmail(raw)) {
+            return res.status(400).json({ result: 'error', message: 'Invalid email' })
+        }
+
+        const code = generateCode()
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000)
+
+        const { error: insertError } = await supabase.from('verification_tokens').insert({
+            context: 'email-login',
+            sent_to: raw,
+            code,
+            expires_at: expiresAt.toISOString(),
+            used: false,
+        })
+        if (insertError) throw insertError
+
+        try {
+            await sendEmailCode(raw, code)
+        } catch (emailError) {
+            console.error('Email sending failed:', emailError)
+        }
+
+        const response: any = { result: 'ok' }
+        if (process.env.NODE_ENV === 'development') {
+            response.code = code
+        }
+        res.json(response)
+    } catch (error: any) {
+        console.error('Send email error:', error)
+        res.status(500).json({ result: 'error', message: error.message || 'Failed to send email' })
+    }
+}
+
+/** POST /api/auth/signin-with-email */
+export const signInWithEmailController = async (req: Request, res: Response) => {
+    try {
+        const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : ''
+        const code = typeof req.body?.code === 'string' ? req.body.code.trim() : ''
+
+        if (!rawEmail || !code) {
+            return res.status(400).json({ result: 'error', message: 'Email and code are required' })
+        }
+        if (!isValidEmail(rawEmail)) {
+            return res.status(400).json({ result: 'error', message: 'Invalid email format' })
+        }
+
+        const { data: verificationToken, error: findError } = await supabase
+            .from('verification_tokens')
+            .select('*')
+            .eq('context', 'email-login')
+            .eq('sent_to', rawEmail)
+            .eq('code', code)
+            .eq('used', false)
+            .single()
+
+        if (findError || !verificationToken) {
+            return res.status(400).json({ result: 'error', message: 'Invalid email or code' })
+        }
+        if (new Date() > new Date(verificationToken.expires_at)) {
+            return res.status(400).json({ result: 'error', message: 'Code expired' })
+        }
+
+        await supabase
+            .from('verification_tokens')
+            .update({ used: true })
+            .eq('id', verificationToken.id)
+
+        let { data: user, error: userError } = await supabase
+            .from('users')
+            .select('*')
+            .eq('email', rawEmail)
+            .single()
+
+        if (userError && userError.code === 'PGRST116') {
+            const { data: newUser, error: createError } = await supabase
+                .from('users')
+                .insert({ email: rawEmail })
+                .select()
+                .single()
+            if (createError) throw createError
+            user = newUser
+        } else if (userError) {
+            throw userError
+        }
+
+        const token = generateToken()
+        const { error: tokenError } = await supabase.from('auth_tokens').insert({
+            token,
+            user_id: user.id,
+            disabled: false,
+        })
+        if (tokenError) throw tokenError
+
+        attachSessionCookie(req, res, user.id)
+
+        res.json({
+            result: 'ok',
+            auth_token: token,
+            email: user.email,
+            id: user.id,
+            address_type: 'email',
+        })
+    } catch (error: any) {
+        console.error('Email sign in error:', error)
+        res.status(500).json({ result: 'error', message: error.message || 'Failed to sign in' })
     }
 }
 
@@ -266,10 +410,15 @@ export const getMeController = async (req: Request, res:Response) =>
             ...user,
             avatar: user.avatar || user.image_url,  // 优先使用 avatar，否则使用 image_url
             isSystemAdmin: !!systemAdmin,  // 是否为系统管理员
+            hasPhone: !!(user as any).phone,
+            hasEmail: !!(user as any).email,
+            hasSemi: !!(user as any).semi_id,
         }
         // 删除不需要返回的字段
         delete userResponse.image_url
         delete userResponse.password_hash  // 不返回密码哈希
+        delete userResponse.encrypted_keys
+        delete userResponse.evm_chain_active_key
 
         res.json(userResponse)
     } catch (error: any)
@@ -299,6 +448,20 @@ export const getUserByIdController = async (req: Request, res: Response) => {
             return res.status(404).json({ result: 'error', message: 'User not found' })
         }
 
+        const { isSoftDeletedUser } = await import('../utils/userSoftDelete')
+        if (isSoftDeletedUser(user)) {
+            return res.json({
+                result: 'ok',
+                user: {
+                    id: user.id,
+                    name: '已注销用户',
+                    avatar: null,
+                    deleted: true,
+                    deleted_at: user.deleted_at || null,
+                },
+            })
+        }
+
         // 统一字段名：将 image_url 映射为 avatar（前端使用）
         // 同时移除敏感字段（password_hash）
         const userResponse: any = {
@@ -308,6 +471,8 @@ export const getUserByIdController = async (req: Request, res: Response) => {
         // 删除不需要返回的字段
         delete userResponse.image_url
         delete userResponse.password_hash  // 不返回密码哈希
+        delete userResponse.encrypted_keys
+        delete userResponse.evm_chain_active_key
 
         res.json({
             result: 'ok',
@@ -322,18 +487,24 @@ export const getUserByIdController = async (req: Request, res: Response) => {
 // 获取所有用户列表（用于任务指定参与人员）
 export const getAllUsersController = async (req: AuthRequest, res: Response) => {
     try {
-        // 从数据库查询所有用户（只返回 id 和 name）
-        const { data: users, error: usersError } = await supabase
+        // 从数据库查询所有用户（只返回 id 和 name；排除已注销）
+        const { applyActiveUsersFilter, isSoftDeletedUser } = await import('../utils/userSoftDelete')
+        let q = supabase
             .from('users')
-            .select('id, name, phone, email')
+            .select('id, name, phone, email, handle, deleted_at')
             .order('name', { ascending: true, nullsFirst: false })
+        q = await applyActiveUsersFilter(q)
+
+        const { data: users, error: usersError } = await q
 
         if (usersError) {
             return res.status(500).json({ result: 'error', message: usersError.message })
         }
 
         // 格式化返回数据
-        const usersList = (users || []).map(user => ({
+        const usersList = (users || [])
+            .filter((user) => !isSoftDeletedUser(user))
+            .map(user => ({
             id: user.id,
             name: user.name || user.phone || user.email || '未命名用户',
             phone: user.phone,
@@ -787,120 +958,114 @@ export interface SyncFromSemiRequest {
 }
 
 /**
- * 与 POST /sync-from-semi、OAuth 回调共用：semi_id → phone → email → handle 多级查找后插入或更新。
- * handle 一步用于 OAuth：已有同名 handle 但 semi_id 尚未写入时合并到同一行，避免违反 users_handle_key。
+ * 与 POST /sync-from-semi、OAuth 回调共用：仅按 semi_id 查找或新建。
+ * 不按 phone / email / handle 自动并号；唯一字段若已被其它用户占用则跳过写入。
  */
+async function isFieldTaken(
+    column: 'phone' | 'email' | 'handle',
+    value: string,
+    exceptUserId?: string
+): Promise<boolean> {
+    const { data, error } = await supabase
+        .from('users')
+        .select('id')
+        .eq(column, value)
+        .maybeSingle()
+    if (error) throw error
+    if (!data) return false
+    if (exceptUserId && data.id === exceptUserId) return false
+    return true
+}
+
 export async function resolveUserFromSemiPayload(semiUserData: SyncFromSemiRequest): Promise<any> {
     if (!semiUserData.id) {
         throw new Error('Semi user ID is required')
     }
 
-    let user: any = null
-    let userError: any = null
+    const { data: existing, error: findError } = await supabase
+        .from('users')
+        .select('*')
+        .eq('semi_id', semiUserData.id)
+        .maybeSingle()
+    if (findError) throw findError
 
-    if (semiUserData.id) {
-        const result = await supabase
-            .from('users')
-            .select('*')
-            .eq('semi_id', semiUserData.id)
-            .maybeSingle()
-        user = result.data
-        userError = result.error
-        if (userError) throw userError
-    }
+    if (!existing) {
+        const phone = semiUserData.phone?.trim() || null
+        const email = semiUserData.email?.trim() || null
+        const handle = semiUserData.handle?.trim() || null
 
-    if (!user && semiUserData.phone && semiUserData.phone.trim() !== '') {
-        const result = await supabase
-            .from('users')
-            .select('*')
-            .eq('phone', semiUserData.phone.trim())
-            .maybeSingle()
-        user = result.data
-        userError = result.error
-        if (userError) throw userError
-    }
+        const insertData: Record<string, any> = {
+            semi_id: semiUserData.id,
+            name: handle || null,
+            image_url: semiUserData.image_url || null,
+            evm_chain_address: semiUserData.evm_chain_address || null,
+            evm_chain_active_key: semiUserData.evm_chain_active_key || null,
+            encrypted_keys: semiUserData.encrypted_keys || null,
+            phone_verified: false,
+        }
 
-    if (!user && semiUserData.email && semiUserData.email.trim() !== '') {
-        const result = await supabase
-            .from('users')
-            .select('*')
-            .eq('email', semiUserData.email.trim())
-            .maybeSingle()
-        user = result.data
-        userError = result.error
-        if (userError) throw userError
-    }
-
-    if (!user && semiUserData.handle && semiUserData.handle.trim() !== '') {
-        const result = await supabase
-            .from('users')
-            .select('*')
-            .eq('handle', semiUserData.handle.trim())
-            .maybeSingle()
-        user = result.data
-        userError = result.error
-        if (userError) throw userError
-    }
-
-    if (!user) {
-        if (userError) throw userError
+        if (phone && !(await isFieldTaken('phone', phone))) {
+            insertData.phone = phone
+            insertData.phone_verified = true
+        }
+        if (email && !(await isFieldTaken('email', email))) {
+            insertData.email = email
+        }
+        if (handle && !(await isFieldTaken('handle', handle))) {
+            insertData.handle = handle
+        }
 
         const { data: newUser, error: createError } = await supabase
             .from('users')
-            .insert({
-                semi_id: semiUserData.id,
-                phone: semiUserData.phone?.trim() || null,
-                email: semiUserData.email?.trim() || null,
-                handle: semiUserData.handle || null,
-                name: semiUserData.handle || null,
-                image_url: semiUserData.image_url || null,
-                evm_chain_address: semiUserData.evm_chain_address || null,
-                evm_chain_active_key: semiUserData.evm_chain_active_key || null,
-                encrypted_keys: semiUserData.encrypted_keys || null,
-                phone_verified: !!semiUserData.phone,
-            })
+            .insert(insertData)
             .select()
             .single()
 
         if (createError) throw createError
-        user = newUser
-    } else {
-        const updateData: any = {}
+        return newUser
+    }
 
-        if (semiUserData.id && !user.semi_id) {
-            updateData.semi_id = semiUserData.id
-        }
+    const updateData: Record<string, any> = {}
+    const user = existing
 
-        if (semiUserData.email?.trim()) updateData.email = semiUserData.email.trim()
-        if (semiUserData.handle) {
-            if (!user.name) {
-                updateData.name = semiUserData.handle
-            }
-            updateData.handle = semiUserData.handle
-        }
-        if (semiUserData.image_url) updateData.image_url = semiUserData.image_url
-        if (semiUserData.evm_chain_address) updateData.evm_chain_address = semiUserData.evm_chain_address
-        if (semiUserData.evm_chain_active_key) updateData.evm_chain_active_key = semiUserData.evm_chain_active_key
-        if (semiUserData.encrypted_keys) updateData.encrypted_keys = semiUserData.encrypted_keys
-        if (semiUserData.phone?.trim()) {
-            updateData.phone = semiUserData.phone.trim()
-            updateData.phone_verified = true
-        }
+    if (semiUserData.image_url) updateData.image_url = semiUserData.image_url
+    if (semiUserData.evm_chain_address) updateData.evm_chain_address = semiUserData.evm_chain_address
+    if (semiUserData.evm_chain_active_key) updateData.evm_chain_active_key = semiUserData.evm_chain_active_key
+    if (semiUserData.encrypted_keys) updateData.encrypted_keys = semiUserData.encrypted_keys
 
-        if (Object.keys(updateData).length > 0) {
-            const { data: updatedUser, error: updateError } = await supabase
-                .from('users')
-                .update(updateData)
-                .eq('id', user.id)
-                .select()
-                .single()
-
-            if (updateError) throw updateError
-            user = updatedUser
+    const nextHandle = semiUserData.handle?.trim()
+    if (nextHandle) {
+        if (!user.name) updateData.name = nextHandle
+        if (
+            nextHandle !== user.handle &&
+            !(await isFieldTaken('handle', nextHandle, user.id))
+        ) {
+            updateData.handle = nextHandle
         }
     }
 
-    return user
+    const nextEmail = semiUserData.email?.trim()
+    if (nextEmail && nextEmail !== user.email && !(await isFieldTaken('email', nextEmail, user.id))) {
+        updateData.email = nextEmail
+    }
+
+    const nextPhone = semiUserData.phone?.trim()
+    if (nextPhone && nextPhone !== user.phone && !(await isFieldTaken('phone', nextPhone, user.id))) {
+        updateData.phone = nextPhone
+        updateData.phone_verified = true
+    }
+
+    if (Object.keys(updateData).length === 0) return user
+
+    const { data: updatedUser, error: updateError } = await supabase
+        .from('users')
+        .update(updateData)
+        .eq('id', user.id)
+        .select()
+        .single()
+
+    if (updateError) throw updateError
+    return updatedUser
 }
 
 export const syncFromSemiController = async (req: Request, res: Response) => {
@@ -1060,6 +1225,30 @@ export const devLoginController = async (req: Request, res: Response) => {
  * GET /api/auth/semi/login
  */
 export const semiOauthLoginController = async (req: Request, res: Response) => {
+    const mode = String((req.query as any)?.mode || 'login') === 'link' ? 'link' : 'login'
+    let linkUserId: string | undefined
+
+    if (mode === 'link') {
+        const sessionSecret = process.env.SESSION_SECRET
+        if (!sessionSecret) {
+            return res.status(500).json({ result: 'error', message: 'SESSION_SECRET missing' })
+        }
+        const session = getSession(req as any, sessionSecret)
+        if (!session?.uid) {
+            return res.status(401).send('关联 Semi 需要先登录 BAI')
+        }
+        const { data: me, error: meErr } = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', session.uid)
+            .maybeSingle()
+        const { isSoftDeletedUser } = await import('../utils/userSoftDelete')
+        if (meErr || !me || isSoftDeletedUser(me)) {
+            return res.status(401).send('关联 Semi 需要先登录 BAI')
+        }
+        linkUserId = me.id
+    }
+
     const semiClientId = process.env.SEMI_CLIENT_ID
     const semiFrontendUrl = process.env.SEMI_FRONTEND_URL
     const envRedirectUri = process.env.REDIRECT_URI
@@ -1100,7 +1289,16 @@ export const semiOauthLoginController = async (req: Request, res: Response) => {
     const { secure, sameSite, domain } = cookieOptsForFrontend(redirectUri, returnOrigin)
     res.setHeader(
         'Set-Cookie',
-        createPkceCookie({ state, verifier: codeVerifier, returnOrigin, secure, sameSite, domain })
+        createPkceCookie({
+            state,
+            verifier: codeVerifier,
+            returnOrigin,
+            mode,
+            linkUserId,
+            secure,
+            sameSite,
+            domain,
+        })
     )
     return res.redirect(302, authz.toString())
 }
@@ -1199,6 +1397,24 @@ export const semiOauthCallbackController = async (req: Request, res: Response) =
         return res.status(400).send('Semi userinfo 缺少 sub')
     }
 
+    // Link mode: attach Semi to current BAI user; do not switch UUID
+    if (pk.mode === 'link') {
+        if (!pk.linkUserId) {
+            return res.status(400).send('关联会话已失效，请重新从设置页发起关联')
+        }
+        const linked = await linkSemiToUser(pk.linkUserId, semiPayload)
+        res.setHeader('Set-Cookie', clearPkceCookie({ secure, sameSite, domain }))
+        if (!linked.ok) {
+            const dest = new URL(
+                `/settings?link_error=${encodeURIComponent(linked.message)}`,
+                returnOrigin
+            ).toString()
+            return res.redirect(302, dest)
+        }
+        const dest = new URL('/settings?linked=semi', returnOrigin).toString()
+        return res.redirect(302, dest)
+    }
+
     let user: any
     try {
         user = await resolveUserFromSemiPayload(semiPayload)
@@ -1208,6 +1424,13 @@ export const semiOauthCallbackController = async (req: Request, res: Response) =
                 ? String((e as { message?: string }).message)
                 : String(e)
         return res.status(500).send(`同步用户失败: ${msg}`)
+    }
+
+    {
+        const { isSoftDeletedUser } = await import('../utils/userSoftDelete')
+        if (isSoftDeletedUser(user)) {
+            return res.status(403).send('该账号已注销')
+        }
     }
 
     // Set session cookie

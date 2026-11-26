@@ -1164,13 +1164,22 @@ export const sendSMS = async (phone: string, baseUrl: string): Promise<{ result:
 
 /**
  * 发送邮箱验证码
- * @param email 邮箱地址
- * TODO: 等待后端实现邮箱验证码 API
  */
-export const sendEmailCode = async (email: string): Promise<{ result: string }> => {
-  console.warn('邮箱验证码功能暂未实现，返回 Mock 响应')
-  await new Promise(resolve => setTimeout(resolve, 1000))
-  return { result: 'ok' }
+export const sendEmailCode = async (
+  email: string,
+  baseUrl: string
+): Promise<{ result: string; code?: string }> => {
+  const response = await fetchWithCreds(`${baseUrl}/api/auth/send-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(error.message || 'Failed to send email code')
+  }
+  return response.json()
 }
 
 /**
@@ -1204,6 +1213,7 @@ export const devLogin = async (userIndex: number, baseUrl: string): Promise<{ re
  * @param baseUrl API 基础 URL
  */
 export const signIn = async (identifier: string, code: string, baseUrl: string): Promise<{ result: string; auth_token?:string }> => {
+  const returnOrigin = typeof window !== 'undefined' ? window.location.origin : undefined
   const response = await fetchWithCreds(`${baseUrl}/api/auth/signin`,
     {
       method:'POST',
@@ -1211,7 +1221,7 @@ export const signIn = async (identifier: string, code: string, baseUrl: string):
       {
         'Content-Type':'application/json',
       },
-      body:JSON.stringify({phone: identifier, code}),
+      body:JSON.stringify({phone: identifier, code, return_origin: returnOrigin}),
     }
   )
 
@@ -1227,14 +1237,26 @@ export const signIn = async (identifier: string, code: string, baseUrl: string):
 }
 
 /**
- * 使用邮箱登录
- * @param email 邮箱
- * @param code 验证码
- * @param baseUrl API 基础 URL
- * @param userType 用户类型（可选）
+ * 使用邮箱验证码登录
  */
-export const signInWithEmail = async (email: string, code: string, baseUrl: string, userType?: 'member' | 'community'): Promise<{ result: string; isNewUser?: boolean }> => {
-  return signIn(email, code, baseUrl)
+export const signInWithEmail = async (
+  email: string,
+  code: string,
+  baseUrl: string,
+  _userType?: 'member' | 'community'
+): Promise<{ result: string; auth_token?: string; id?: string }> => {
+  const returnOrigin = typeof window !== 'undefined' ? window.location.origin : undefined
+  const response = await fetchWithCreds(`${baseUrl}/api/auth/signin-with-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, code, return_origin: returnOrigin }),
+  })
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(error.message || 'Failed to sign in with email')
+  }
+  return response.json()
 }
 
 /**
@@ -1303,6 +1325,82 @@ export const setEncryptedKeys = async (keys: string): Promise<{ result: string }
 export async function logout(baseUrl: string): Promise<void> {
   const res = await fetchWithCreds(`${baseUrl}/api/auth/logout`, { method: 'POST' })
   if (!res.ok) throw new Error('logout failed')
+}
+
+async function parseAuthJson(res: Response) {
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const err: any = new Error(data.message || `Request failed (${res.status})`)
+    err.status = res.status
+    err.code = data.code
+    err.data = data
+    throw err
+  }
+  return data
+}
+
+/** 绑定手机：发验证码 */
+export const linkSendSms = async (phone: string, baseUrl: string) => {
+  const res = await fetchWithCreds(`${baseUrl}/api/auth/link/send-sms`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone }),
+  })
+  return parseAuthJson(res)
+}
+
+/** 绑定手机：验码 */
+export const linkPhone = async (phone: string, code: string, baseUrl: string) => {
+  const res = await fetchWithCreds(`${baseUrl}/api/auth/link/phone`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, code }),
+  })
+  return parseAuthJson(res)
+}
+
+/** 绑定邮箱：发验证码 */
+export const linkSendEmail = async (email: string, baseUrl: string) => {
+  const res = await fetchWithCreds(`${baseUrl}/api/auth/link/send-email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  return parseAuthJson(res)
+}
+
+/** 绑定邮箱：验码 */
+export const linkEmail = async (email: string, code: string, baseUrl: string) => {
+  const res = await fetchWithCreds(`${baseUrl}/api/auth/link/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, code }),
+  })
+  return parseAuthJson(res)
+}
+
+/** 解绑 phone | email | semi */
+export const unlinkLoginMethod = async (
+  method: 'phone' | 'email' | 'semi',
+  baseUrl: string
+) => {
+  const res = await fetchWithCreds(`${baseUrl}/api/auth/unlink`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method }),
+  })
+  return parseAuthJson(res)
+}
+
+/** 软注销当前账号 */
+export const softDeleteAccount = async (baseUrl: string) => {
+  const returnOrigin = typeof window !== 'undefined' ? window.location.origin : undefined
+  const res = await fetchWithCreds(`${baseUrl}/api/auth/me`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ return_origin: returnOrigin }),
+  })
+  return parseAuthJson(res)
 }
 
 // 保存当前登录标识符

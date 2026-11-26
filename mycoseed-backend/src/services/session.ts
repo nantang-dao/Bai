@@ -93,9 +93,17 @@ export function getSession(req: CookieHeaderSource, sessionSecret: string): Sess
   }
 }
 
+export type OAuthFlowMode = 'login' | 'link'
+
 export function getPkceCookie(
   req: CookieHeaderSource
-): { state: string; verifier: string; returnOrigin?: string } | null {
+): {
+  state: string
+  verifier: string
+  returnOrigin?: string
+  mode?: OAuthFlowMode
+  linkUserId?: string
+} | null {
   const raw = getCookieValue(req, 'mycoseed_pkce')
   if (!raw) return null
   const parts = raw.split('~')
@@ -111,21 +119,38 @@ export function getPkceCookie(
       returnOrigin = undefined
     }
   }
-  return { state, verifier, returnOrigin }
+  let mode: OAuthFlowMode | undefined
+  if (parts.length >= 4 && (parts[3] === 'login' || parts[3] === 'link')) {
+    mode = parts[3]
+  }
+  let linkUserId: string | undefined
+  if (parts.length >= 5 && parts[4]) {
+    try {
+      linkUserId = decodeURIComponent(parts[4])
+    } catch {
+      linkUserId = parts[4]
+    }
+  }
+  return { state, verifier, returnOrigin, mode, linkUserId }
 }
 
 export function createPkceCookie(opts: {
   state: string
   verifier: string
   returnOrigin?: string
+  mode?: OAuthFlowMode
+  linkUserId?: string
   maxAgeSeconds?: number
   secure?: boolean
   sameSite?: 'Lax' | 'Strict' | 'None'
   domain?: string
 }): string {
   let value = `${opts.state}~${opts.verifier}`
-  if (opts.returnOrigin) {
-    value += `~${encodeURIComponent(opts.returnOrigin)}`
+  value += `~${opts.returnOrigin ? encodeURIComponent(opts.returnOrigin) : ''}`
+  const mode = opts.mode || 'login'
+  value += `~${mode}`
+  if (opts.linkUserId) {
+    value += `~${encodeURIComponent(opts.linkUserId)}`
   }
   const parts = [
     `mycoseed_pkce=${value}`,
