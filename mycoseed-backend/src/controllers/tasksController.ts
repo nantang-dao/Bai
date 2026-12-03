@@ -18,6 +18,12 @@ import {
   plazaItemsToApiTasks,
 } from '../services/taskPlazaList'
 import type { PlazaFilterTab, PlazaSortField } from '../services/taskPlazaListPure'
+import {
+  creditTaskReward,
+  currencyForPointsMode,
+  getCommunityPointsMode,
+  resolveTaskPointsMode,
+} from '../services/pointLedger'
 
 // ==================== 类型定义 ====================
 
@@ -376,9 +382,13 @@ const mapDbTaskToTask = (
       creatorId: taskInfo.creator_id,
       assignedUserId: taskInfo.assigned_user_id || null,  // 指定参与人员ID（向后兼容）
       assignedUserIds: (taskInfo.proof_config as any)?._assignedUserIds || (taskInfo.assigned_user_id ? [taskInfo.assigned_user_id] : []),  // 指定参与人员ID列表
+      communityId: taskInfo.community_id || null,
+      pointsMode: (taskInfo as any).points_mode || undefined,
       createdAt: formatLocalDateTime(taskInfo.created_at),
       updatedAt: formatLocalDateTime(taskInfo.updated_at)
     } : undefined,
+    communityId: info.community_id || null,
+    pointsMode: (info as any).points_mode || undefined,
     // 创建者和领取者
   creatorId: dbTask.creator_id,
     claimerId: dbTask.claimer_id || undefined,
@@ -451,6 +461,13 @@ const getTaskFromDb = async (taskId: string): Promise<TaskDataWithRelations> => 
         .single()
       
       if (!infoError && infoData) {
+        try {
+          const mode = await resolveTaskPointsMode({
+            taskInfoPointsMode: (infoData as any).points_mode,
+            communityId: infoData.community_id,
+          })
+          if (mode) (infoData as any).points_mode = mode
+        } catch (_) {}
         taskInfo = infoData
         taskDataWithRelations.task_info = infoData
       }
@@ -737,6 +754,13 @@ export const getTaskById = async (req: Request, res: Response) => {
         
         if (infoData) {
           taskInfo = infoData
+          try {
+            const mode = await resolveTaskPointsMode({
+              taskInfoPointsMode: (infoData as any).points_mode,
+              communityId: infoData.community_id,
+            })
+            if (mode) (taskInfo as any).points_mode = mode
+          } catch (_) {}
         }
       }
       
@@ -946,7 +970,33 @@ export const createTask = async (req: AuthRequest, res: Response) => {
   
       const participantLimit = params.participantLimit ?? 1
       const rewardDistributionMode = params.rewardDistributionMode || 'per_person'
-      const currency = params.currency || 'NT'
+
+      // 任务级积分模式：body 覆盖 → 社区默认 → db
+      let communityDefault: 'db' | 'chain' | null = null
+      if (params.communityId) {
+        try {
+          communityDefault = await getCommunityPointsMode(params.communityId)
+        } catch (e) {
+          console.error('[CREATE TASK] 读取社区 points_mode 失败:', e)
+        }
+      }
+      const requestedMode = params.pointsMode
+      const effectiveMode: 'db' | 'chain' =
+        requestedMode === 'db' || requestedMode === 'chain'
+          ? requestedMode
+          : communityDefault === 'chain'
+            ? 'chain'
+            : 'db'
+
+      if (effectiveMode === 'chain' && !req.user?.semi_id) {
+        return res.status(403).json({
+          code: 'SEMI_REQUIRED',
+          error: '发布链上积分任务前请先绑定 Semi 账号',
+          message: '发布链上积分任务前请先绑定 Semi 账号',
+        })
+      }
+
+      const currency = currencyForPointsMode(effectiveMode)
   
       // 步骤1: 创建 task_info 记录
       // 处理时间格式：如果前端发送的是 YYYY-MM-DDTHH:mm 格式（无时区），
@@ -1021,7 +1071,8 @@ export const createTask = async (req: AuthRequest, res: Response) => {
           submission_instructions: params.submissionInstructions || null,
           creator_id: userId,
           assigned_user_id: assignedUserId,  // 指定参与人员ID（使用第一个，向后兼容）
-          community_id: params.communityId || null  // 所属社区
+          community_id: params.communityId || null,  // 所属社区
+          points_mode: effectiveMode,
         })
         .select()
         .single()
@@ -1285,6 +1336,24 @@ export const claimTask = async (req: AuthRequest, res: Response) =>
             if (!member) {
                 return res.status(403).json({ success: false, message: '您不属于该任务的社区，无法领取' })
             }
+        }
+
+        // chain 任务需绑定 Semi
+        try {
+          const claimMode = await resolveTaskPointsMode({
+            taskInfoPointsMode: (taskInfo as any)?.points_mode,
+            communityId: taskInfo?.community_id || null,
+          })
+          if (claimMode === 'chain' && !user.semi_id) {
+            return res.status(403).json({
+              success: false,
+              code: 'SEMI_REQUIRED',
+              message: '领取链上积分任务前请先绑定 Semi 账号',
+            })
+          }
+        } catch (e) {
+          console.error('[CLAIM TASK] 读取 points_mode 失败:', e)
+          return res.status(500).json({ success: false, message: '无法确认任务积分模式' })
         }
 
         // 获取用户信息
@@ -1765,6 +1834,36 @@ export const approveTask = async (req: AuthRequest, res: Response) =>
                 })
             }
 
+            // db 任务：Mint 入账 + 写 transferred_at（与「已到账」一致；幂等靠 ledger.task_id）
+            const communityId = taskInfo?.community_id || null
+            let pointsMode: string | null = null
+            try {
+              pointsMode = await resolveTaskPointsMode({
+                taskInfoPointsMode: (taskInfo as any)?.points_mode,
+                communityId,
+              })
+            } catch (e) {
+              console.error('[APPROVE TASK] 读取 points_mode 失败:', e)
+            }
+            if (pointsMode === 'db' && taskRow.claimer_id) {
+              try {
+                await creditTaskReward({
+                  communityId: communityId!,
+                  userId: taskRow.claimer_id,
+                  amount: parseFloat(String(taskRow.reward || '0')),
+                  taskId: taskRow.id,
+                })
+                const { error: txErr } = await supabase
+                  .from('tasks')
+                  .update({ transferred_at: now, updated_at: now })
+                  .eq('id', taskRow.id)
+                if (txErr) console.error('[APPROVE TASK] 写 transferred_at 失败:', txErr)
+              } catch (e) {
+                console.error('[APPROVE TASK] Mint 入账失败:', e)
+                throw e
+              }
+            }
+
             // 如果有审核意见，保存到 task_proofs 表
             if (comments && comments.trim().length > 0) {
                 const { error: proofError } = await supabase
@@ -1840,13 +1939,23 @@ export const approveTask = async (req: AuthRequest, res: Response) =>
         console.log('[APPROVE TASK] taskInfo:', taskInfo ? { id: taskInfo.id, creator_id: taskInfo.creator_id } : 'null')
         console.log('[APPROVE TASK] taskInfo.creator_id:', taskInfo?.creator_id)
 
+        let responsePointsMode: string | null = null
+        try {
+          responsePointsMode = await resolveTaskPointsMode({
+            taskInfoPointsMode: (taskInfo as any)?.points_mode,
+            communityId: taskInfo?.community_id || null,
+          })
+        } catch (_) {}
+
         const responseData = {
           success: true,
           message: '任务审核通过！',
           data: {
             claimerId: approvedTask.claimer_id, // 被审核通过的参与者ID
             reward: parseFloat(approvedTask.reward || '0'), // 该参与者的奖励金额
-            creatorId: taskInfo.creator_id // 创建者ID
+            creatorId: taskInfo.creator_id, // 创建者ID
+            pointsMode: responsePointsMode,
+            transferredAt: responsePointsMode === 'db' ? formatLocalDateTime(now) : undefined,
           }
         }
 
@@ -2311,6 +2420,23 @@ export const unmarkTransferCompleted = async (req: AuthRequest, res: Response) =
         if (dbTask.status !== 'completed') {
             console.log(`[UNMARK TRANSFER] ❌ 只有已完成的任务才能取消转账标记，当前状态: ${dbTask.status}`)
             return res.status(400).json({ success: false, message: '只有已完成的任务才能取消转账标记' })
+        }
+
+        // db 任务：Mint 与 transferred_at 绑定，禁止取消标记以免账本撕裂
+        try {
+          const mode = await resolveTaskPointsMode({
+            taskInfoPointsMode: (taskInfo as any)?.points_mode,
+            communityId: taskInfo.community_id || null,
+          })
+          if (mode === 'db') {
+            return res.status(400).json({
+              success: false,
+              message: '链下积分任务不可取消到账标记（积分已入账且不做扣回）',
+            })
+          }
+        } catch (e) {
+          console.error('[UNMARK TRANSFER] 读取 points_mode 失败:', e)
+          return res.status(500).json({ success: false, message: '无法确认任务积分模式' })
         }
         
         // 清除 transferred_at 字段（设为 null）

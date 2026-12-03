@@ -665,6 +665,7 @@ export interface CreateTaskParams {
   assignedUserIds?: string[]  // 指定参与人员ID列表（多人任务）
   communityId?: string  // 所属社区 ID，不传则任务不归属任何社区
   tagIds?: string[]  // 标签ID列表
+  pointsMode?: 'db' | 'chain'  // 任务级积分结算；覆盖社区默认
 }
 
 /**
@@ -692,6 +693,7 @@ export const createTask = async (params: CreateTaskParams, baseUrl: string): Pro
       assignedUserIds: params.assignedUserIds || undefined,
       communityId: params.communityId || undefined,
       tagIds: params.tagIds || undefined,
+      pointsMode: params.pointsMode || undefined,
     }
     
     console.log('[API] createTask - 请求体:', requestBody)
@@ -711,16 +713,21 @@ export const createTask = async (params: CreateTaskParams, baseUrl: string): Pro
 
     if (!response.ok) {
       let errorMessage = '创建任务失败'
+      let errorCode: string | undefined
       try {
         const errorData = await response.json()
         console.error('[API] createTask - 错误响应:', errorData)
         errorMessage = errorData.error || errorData.message || errorMessage
+        errorCode = errorData.code
       } catch (e) {
         const text = await response.text()
         console.error('[API] createTask - 错误响应文本:', text)
         errorMessage = text || errorMessage
       }
-      throw new Error(errorMessage)
+      const err: any = new Error(errorMessage)
+      err.code = errorCode
+      err.status = response.status
+      throw err
     }
 
     const task: Task = await response.json()
@@ -825,7 +832,11 @@ export const claimTask = async (taskId: string, baseUrl: string, userIdentifier?
 
     if (!response.ok) {
       const error = await response.json()
-      return { success: false, message: error.message || '领取任务失败' }
+      return {
+        success: false,
+        message: error.message || '领取任务失败',
+        code: error.code,
+      } as any
     }
 
     const result = await response.json()
@@ -1566,6 +1577,8 @@ export interface Community {
   category?: string              // 社群类别
   location?: string              // 社群位置
   pointName?: string             // 社区积分名称
+  pointsMode?: 'db' | 'chain'    // 积分结算：db=链下账本；chain=Semi
+  myPoints?: number              // 当前登录用户在该社区的余额（getById）
   createdAt: string              // 创建时间
   slug?: string                  // 邀请码（英文/拼音）
   isPublic?: boolean             // 是否公开
@@ -2367,6 +2380,7 @@ export const getCommunities = async (
     memberCount: c.memberCount ?? 0,
     totalPoints: 0,
     pointName: c.pointName || '积分',
+    pointsMode: c.pointsMode === 'chain' ? 'chain' : 'db',
     markdownIntro: c.markdownIntro,
     slug: c.slug,
     isPublic: c.isPublic,
@@ -2405,6 +2419,8 @@ export const getCommunityById = async (
     memberCount: c.memberCount ?? 0,
     totalPoints: c.totalPoints ?? 0,
     pointName: c.pointName || '积分',
+    pointsMode: c.pointsMode === 'chain' ? 'chain' : 'db',
+    myPoints: typeof c.myPoints === 'number' ? c.myPoints : Number(c.myPoints || 0) || 0,
     markdownIntro: c.markdownIntro,
     slug: c.slug,
     isPublic: c.isPublic,

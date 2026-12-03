@@ -226,7 +226,7 @@
               </PixelButton>
             </div>
             
-            <!-- 审核成功后的转账按钮 -->
+            <!-- 审核成功后：db=已到账；chain=Semi 转账 -->
             <div v-if="canReview && currentSubmission && currentSubmission.status === 'completed'" class="pt-6 border-t border-border">
               <div class="bg-success/20 border border-success shadow-soft p-4 mb-4">
                 <p class=" text-base text-black mb-2">
@@ -235,16 +235,26 @@
                 <p class=" text-sm text-black/70 mb-2">
                   奖励金额：{{ transferData?.reward || 0 }} {{ taskRewardSymbol }}
                 </p>
-                <!-- 转账状态显示 -->
-                <p v-if="(currentSubmission as any).transferredAt" class=" text-sm text-primary">
-                  <span class="font-bold text-xs">✓</span> 已转账（{{ formatBeijingTime((currentSubmission as any).transferredAt) }}）
-                </p>
-                <p v-else class=" text-sm text-warning">
-                  <span class="font-bold text-xs">⚠</span> 待转账
-                </p>
+                <template v-if="isDbPointsMode">
+                  <p
+                    v-if="(currentSubmission as any).transferredAt"
+                    class=" text-sm text-primary"
+                    data-testid="db-points-settled"
+                  >
+                    <span class="font-bold text-xs">✓</span> 已到账（{{ formatBeijingTime((currentSubmission as any).transferredAt) }}）
+                  </p>
+                  <p v-else class=" text-sm text-warning">入账处理中…</p>
+                </template>
+                <template v-else>
+                  <p v-if="(currentSubmission as any).transferredAt" class=" text-sm text-primary">
+                    <span class="font-bold text-xs">✓</span> 已转账（{{ formatBeijingTime((currentSubmission as any).transferredAt) }}）
+                  </p>
+                  <p v-else class=" text-sm text-warning">
+                    <span class="font-bold text-xs">⚠</span> 待转账
+                  </p>
+                </template>
               </div>
-              <!-- 如果未转账，显示转账按钮和标记按钮 -->
-              <template v-if="!(currentSubmission as any).transferredAt">
+              <template v-if="!isDbPointsMode && !(currentSubmission as any).transferredAt">
                 <PixelButton
                   @click="handleTransferToSemi"
                   variant="primary"
@@ -265,9 +275,8 @@
                   {{ isMarkingTransfer ? '标记中...' : '标记为已转账' }}
                 </PixelButton>
               </template>
-              <!-- 如果已转账，显示已完成转账按钮（可点击取消标记） -->
               <PixelButton
-                v-else
+                v-else-if="!isDbPointsMode && (currentSubmission as any).transferredAt"
                 @click="handleUnmarkTransfer"
                 variant="success"
                 size="lg"
@@ -515,6 +524,15 @@ const canReview = computed(() => {
   fetch('http://127.0.0.1:7242/ingest/12fcd2f2-6fd8-4340-8068-b1f6eb08d647',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({location:'review.vue:455',message:'canReview computed',data:{userId:userStore.user?.id,creatorId:task.value.creatorId,result,currentSubmissionStatus:currentSubmission.value?.status},timestamp:Date.now(),sessionId:'debug-session',runId:'run1',hypothesisId:'C'})}).catch(()=>{});
   // #endregion
   return result
+})
+
+const isDbPointsMode = computed(() => {
+  const t: any = task.value
+  const mode = t?.pointsMode || t?.taskInfo?.pointsMode || currentSubmission.value?.pointsMode
+  if (mode === 'db') return true
+  if (mode === 'chain') return false
+  // 兜底：db 社区任务 currency 强制 PTS
+  return String(t?.currency || '').toUpperCase() === 'PTS'
 })
 
 // 所有参与者的提交数据（多人任务）
@@ -779,8 +797,11 @@ const loadTask = async () => {
       creatorId: taskData.creatorId || '',
       proofConfig: taskData.proofConfig || null,
       participantLimit: taskData.participantLimit || null,
-      participantsList: taskData.participantsList || []
-    }
+      participantsList: taskData.participantsList || [],
+      communityId: (taskData as any).communityId || (taskData as any).taskInfo?.communityId || null,
+      pointsMode: (taskData as any).pointsMode || (taskData as any).taskInfo?.pointsMode || undefined,
+      currency: (taskData as any).currency || undefined,
+    } as any
     
     // 获取任务奖励的积分符号
     taskRewardSymbol.value = await getTaskRewardSymbol(taskData)

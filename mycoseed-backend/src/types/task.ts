@@ -69,7 +69,7 @@ export interface Task{
     
     // 奖励相关（每个参与者独立）
     reward: number               // 奖励金额
-    currency: 'ETH' | 'NT' | 'USDT' | 'USDC' | 'DAI'  // 货币类型
+    currency: 'ETH' | 'NT' | 'USDT' | 'USDC' | 'DAI' | 'PTS'  // 货币类型
     weightCoefficient?: number   // 权重系数（用于自定义分配，默认1.0）
     participantIndex?: number    // 参与者序号（多人任务中的第几个）
     
@@ -147,7 +147,9 @@ export interface CreateTaskParams{
     
     // 奖励相关（每个参与者）
     reward: number
-    currency?: 'ETH' | 'NT' | 'USDT' | 'USDC' | 'DAI'
+    currency?: 'ETH' | 'NT' | 'USDT' | 'USDC' | 'DAI' | 'PTS'
+    /** 任务级积分结算：覆盖社区默认；db=链下账本；chain=Semi */
+    pointsMode?: 'db' | 'chain'
     
     // 权重分配（如果 rewardDistributionMode 是 'custom'）
     weights?: Array<{ participantIndex: number; weight: number }>

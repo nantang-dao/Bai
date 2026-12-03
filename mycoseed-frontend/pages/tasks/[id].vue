@@ -143,6 +143,12 @@
                   </span>
                 </div>
                 
+                <!-- 结算类型 -->
+                <div class="flex justify-between items-center pb-2 border-b border-black/10" data-testid="settlement-type">
+                  <span class="text-text-body">结算类型:</span>
+                  <span class="text-text-title font-medium">{{ settlementTypeLabel }}</span>
+                </div>
+
                 <!-- 领取者信息 -->
                 <div v-if="task.claimerName" class="flex justify-between items-center pb-2 border-b border-black/10">
                   <span class="text-text-body">领取者:</span>
@@ -513,8 +519,8 @@
               审核中
             </PixelButton>
             
-            <!-- 已完成状态 - 发包方：转账按钮 -->
-            <template v-if="task.status === 'completed' && canReview">
+            <!-- 已完成状态 - 发包方：db 显示已到账；chain 走 Semi -->
+            <template v-if="task.status === 'completed' && canReview && !isDbPointsMode">
               <PixelButton
                 @click="handleTransferToSemi"
                 variant="primary"
@@ -546,6 +552,14 @@
                 {{ isMarkingTransfer ? '处理中...' : '取消转账标记' }}
               </PixelButton>
             </template>
+            <div
+              v-if="task.status === 'completed' && isDbPointsMode && task.transferredAt"
+              class="mb-3 bg-success/20 border border-success shadow-soft-sm p-4"
+              data-testid="db-points-settled"
+            >
+              <p class="text-base text-text-title mb-1"><span class="font-bold">✓</span> 已到账</p>
+              <p class="text-sm text-text-body">链下积分已入账，无需 Semi 转账</p>
+            </div>
 
             <!-- 已完成状态 - 转账信息（发包方和接包方都能看到） -->
             <div v-if="task.status === 'completed'" class="mt-3">
@@ -685,6 +699,38 @@ const currentParticipantId = ref<string>(taskId)
 const canReview = computed(() => {
   return userStore.user?.id === task.value.creatorId
 })
+
+const isDbPointsMode = computed(() => {
+  const t: any = task.value
+  const mode = t?.pointsMode || t?.taskInfo?.pointsMode
+  if (mode === 'db') return true
+  if (mode === 'chain') return false
+  return String(t?.currency || '').toUpperCase() === 'PTS'
+})
+
+const isChainPointsMode = computed(() => {
+  const t: any = task.value
+  const mode = t?.pointsMode || t?.taskInfo?.pointsMode
+  if (mode === 'chain') return true
+  if (mode === 'db') return false
+  // 无显式模式时：PTS 视为链下，其余视为链上
+  return String(t?.currency || '').toUpperCase() !== 'PTS'
+})
+
+const settlementTypeLabel = computed(() => {
+  if (isDbPointsMode.value) return `社区积分（${taskRewardSymbol.value}）`
+  if (isChainPointsMode.value) return '链上积分（NT · Semi）'
+  return '—'
+})
+
+const hasSemiBound = computed(
+  () => !!(userStore.user as any)?.semi_id || !!(userStore.user as any)?.hasSemi
+)
+
+const promptSemiRequired = (message: string) => {
+  const go = window.confirm(`${message}\n\n前往设置绑定 Semi？`)
+  if (go) router.push('/settings')
+}
 
 const isCreator = computed(() => {
   return userStore.user?.id === task.value.creatorId
@@ -1471,8 +1517,10 @@ const loadTask = async () => {
       claimedAt: currentTaskData.claimedAt,
       submittedAt: currentTaskData.submittedAt,
       completedAt: currentTaskData.completedAt,
-      transferredAt: currentTaskData.transferredAt || undefined // ✅ 新增：从后端数据中读取转账状态
-    }
+      transferredAt: currentTaskData.transferredAt || undefined, // ✅ 新增：从后端数据中读取转账状态
+      communityId: (currentTaskData as any).communityId || (taskData as any).communityId || (currentTaskData as any).taskInfo?.communityId || null,
+      pointsMode: (currentTaskData as any).pointsMode || (taskData as any).pointsMode || (currentTaskData as any).taskInfo?.pointsMode || undefined,
+    } as any
     
     // 调试：打印 assignedUserId
     console.log('[LOAD TASK] assignedUserId:', {
@@ -1594,11 +1642,17 @@ async function handleDeleteTask() {
 // 领取任务
 const handleClaimTask = async () => {
   claimError.value = null // 清除之前的错误
+
+  if (isChainPointsMode.value && !hasSemiBound.value) {
+    promptSemiRequired('领取链上积分任务前请先绑定 Semi 账号')
+    return
+  }
+
   loading.value = true
   
   try {
     const baseUrl = getApiBaseUrl()
-    const result = await claimTask(taskId, baseUrl)
+    const result = await claimTask(taskId, baseUrl) as any
     if (result.success) {
       toast.add({
         title: '领取成功',
@@ -1608,6 +1662,10 @@ const handleClaimTask = async () => {
       // 重新加载任务数据
       await loadTask()
     } else {
+      if (result.code === 'SEMI_REQUIRED' || /绑定 Semi/i.test(String(result.message || ''))) {
+        promptSemiRequired(result.message || '领取链上积分任务前请先绑定 Semi 账号')
+        return
+      }
       // 显示错误消息在页面上
       claimError.value = result.message || '领取失败'
       toast.add({
@@ -1618,6 +1676,10 @@ const handleClaimTask = async () => {
     }
   } catch (error: any) {
     console.error('领取任务失败:', error)
+    if (error?.code === 'SEMI_REQUIRED' || /绑定 Semi/i.test(String(error?.message || ''))) {
+      promptSemiRequired(error?.message || '领取链上积分任务前请先绑定 Semi 账号')
+      return
+    }
     const errorMessage = error?.message || '网络错误，请稍后重试'
     claimError.value = errorMessage
     toast.add({

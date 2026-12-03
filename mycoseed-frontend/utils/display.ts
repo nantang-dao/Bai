@@ -57,54 +57,55 @@ export const getPointAbbr = (pointName: string | undefined): string => {
   if (!pointName) return 'PTS'
   if (pointName === '零废弃积分') return 'ZWP'
   if (pointName === '南塘豆') return 'NTD'
-  return 'PTS'
+  if (pointName === '共学点') return '共学点'
+  return pointName || 'PTS'
 }
 
 /**
  * 根据任务获取对应的积分符号
- * @param task 任务对象
- * @param communities 社区列表（可选，如果不提供会从API获取）
- * @param baseUrl API 基础 URL（可选，如果不提供会从环境变量读取）
+ * 优先用任务所属社区（communityId / taskInfo.communityId），再回退创建者社区
  */
 export const getTaskRewardSymbol = async (task: any, communities?: any[], baseUrl?: string): Promise<string> => {
   try {
-    const { getMemberById, getCommunities, getApiBaseUrl } = await import('./api')
-    
-    // 如果任务没有创建者ID，直接返回默认值
-    if (!task?.creatorId) {
-      return '积分'
-    }
-    
-    // 如果没有提供 baseUrl，从环境变量读取
+    const { getMemberById, getCommunities, getCommunityById, getApiBaseUrl } = await import('./api')
+
     if (!baseUrl) {
       baseUrl = getApiBaseUrl()
     }
-    
-    // 获取任务创建者的信息
-    const creator = await getMemberById(task.creatorId, baseUrl)
-    
-    // 如果无法获取创建者信息或创建者没有社区，返回默认值
-    // 注意：当前数据库中没有社区表，所以 communities 为空数组是正常的
-    if (!creator || !creator.communities || creator.communities.length === 0) {
-      return '积分' // 默认显示"积分"
+
+    const communityId = task?.communityId || task?.taskInfo?.communityId || null
+    if (communityId) {
+      try {
+        const communityList = communities || (await getCommunities())
+        const fromList = communityList?.find((c: any) => String(c.id) === String(communityId))
+        if (fromList?.pointName) return fromList.pointName
+        const byId = await getCommunityById(String(communityId), baseUrl)
+        if (byId?.pointName) return byId.pointName
+      } catch (_) {}
     }
-    
-    // 获取社区列表（如果未提供）
+
+    if (!task?.creatorId) {
+      return task?.currency === 'PTS' ? 'PTS' : '积分'
+    }
+
+    const creator = await getMemberById(task.creatorId, baseUrl)
+    if (!creator || !creator.communities || creator.communities.length === 0) {
+      return task?.currency === 'PTS' ? 'PTS' : '积分'
+    }
+
     let communityList = communities
     if (!communityList) {
       communityList = await getCommunities()
     }
-    
-    // 找到创建者所属的第一个社区
-    const community = communityList.find(c => creator.communities.includes(c.id))
+
+    const community = communityList.find((c: any) => creator.communities.includes(c.id))
     if (community && community.pointName) {
-      return getPointAbbr(community.pointName)
+      return community.pointName
     }
-    
-    return '积分'
+
+    return task?.currency === 'PTS' ? 'PTS' : '积分'
   } catch (error) {
-    // 静默处理错误，返回默认值
     console.error('Failed to get task reward symbol:', error)
-    return '积分'
+    return task?.currency === 'PTS' ? 'PTS' : '积分'
   }
 }

@@ -4,6 +4,7 @@ import { AuthRequest } from '../middleware/auth'
 import { getMemberRole } from '../middleware/communityAdmin'
 import { ensureDefaultMarketplaceTags } from '../services/marketplaceSeed'
 import { ensureDefaultCalendarTags } from '../services/calendarTagsSeed'
+import { getMyPoints } from '../services/pointLedger'
 
 const sanitizeSearch = (input: string): string => {
     // 防止 PostgREST filter 注入：仅保留中文/字母/数字/空格，并限制长度
@@ -29,6 +30,7 @@ function toCommunity(row: any) {
         markdownIntro: row.markdown_intro || '',
         isPublic: row.is_public,
         pointName: row.point_name || '积分',
+        pointsMode: row.points_mode === 'chain' ? 'chain' : 'db',
         superAdminId: row.super_admin_id,
         avatarUrl: row.avatar_url || null,
         backgroundImages,
@@ -93,8 +95,16 @@ export const getById = async (req: AuthRequest, res: Response) => {
         const slugMatch = slug && slug === row.slug
         if (!isPublic && !isMember && !slugMatch) return res.status(403).json({ result: 'error', message: '无权查看' })
         const { count } = await supabase.from('community_members').select('*', { count: 'exact', head: true }).eq('community_id', id)
-        const out = { ...toCommunity(row), memberCount: count ?? 0 }
-        if (isMember && req.user) (out as any).myRole = await getMemberRole(id, req.user.id)
+        const out: any = { ...toCommunity(row), memberCount: count ?? 0 }
+        if (isMember && req.user) out.myRole = await getMemberRole(id, req.user.id)
+        if (req.user?.id) {
+          try {
+            out.myPoints = await getMyPoints(id, req.user.id)
+          } catch (e) {
+            console.error('[communities.getById] myPoints', e)
+            out.myPoints = 0
+          }
+        }
         res.json(out)
     } catch (e: any) {
         console.error(e)

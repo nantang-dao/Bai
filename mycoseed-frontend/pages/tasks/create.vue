@@ -142,6 +142,35 @@
                   placeholder="100"
                   class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft  text-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-card transition-all"
                 />
+
+                <div class="mt-3 space-y-2" data-testid="points-mode-picker">
+                  <label class="block font-bold text-xs uppercase text-text-title">积分结算类型</label>
+                  <div class="flex flex-col gap-2">
+                    <label class="flex items-center gap-2 text-sm text-text-title cursor-pointer">
+                      <input
+                        v-model="pointsMode"
+                        type="radio"
+                        value="db"
+                        class="accent-primary"
+                        data-testid="points-mode-db"
+                      />
+                      <span>社区积分（{{ communityPointName }}）</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-text-title cursor-pointer">
+                      <input
+                        v-model="pointsMode"
+                        type="radio"
+                        value="chain"
+                        class="accent-primary"
+                        data-testid="points-mode-chain"
+                      />
+                      <span>链上积分（NT · Semi）</span>
+                    </label>
+                  </div>
+                  <p v-if="pointsMode === 'chain'" class="text-xs text-text-title/70">
+                    接包方也需绑定 Semi 才能领取本任务
+                  </p>
+                </div>
                 
                 <p v-if="rewardExplanation" class="mt-2  text-sm text-text-title/70">
                   {{ rewardExplanation }}
@@ -398,6 +427,7 @@ import { createTask, getApiBaseUrl, getCommunityMembers } from '~/utils/api'
 import { useToast } from '~/composables/useToast'
 import { getCurrentBeijingTime } from '~/utils/time'
 import { useCommunityStore } from '~/stores/community'
+import { useUserStore } from '~/stores/user'
 
 definePageMeta({
   layout: 'default'
@@ -405,7 +435,26 @@ definePageMeta({
 
 const router = useRouter()
 const communityStore = useCommunityStore()
+const userStore = useUserStore()
 const navigateTo = (path: string) => router.push(path)
+
+const pointsMode = ref<'db' | 'chain'>('db')
+const communityPointName = computed(
+  () => communityStore.currentCommunity?.pointName || '积分'
+)
+const hasSemiBound = computed(
+  () => !!(userStore.user as any)?.semi_id || !!(userStore.user as any)?.hasSemi
+)
+
+const syncDefaultPointsMode = () => {
+  const mode = communityStore.currentCommunity?.pointsMode
+  pointsMode.value = mode === 'chain' ? 'chain' : 'db'
+}
+
+const promptSemiRequired = (message: string) => {
+  const go = window.confirm(`${message}\n\n前往设置绑定 Semi？`)
+  if (go) navigateTo('/settings')
+}
 
 const TASK_DRAFT_KEY = 'mycoseed_task_withdraw_draft'
 
@@ -710,6 +759,11 @@ const publishTask = async () => {
     
     // 如果未填写任务领取时间，使用当前时间
     const startDate = taskForm.value.startDate || getCurrentDateTimeString()
+
+    if (pointsMode.value === 'chain' && !hasSemiBound.value) {
+      promptSemiRequired('发布链上积分任务前请先绑定 Semi 账号')
+      return
+    }
     
     const taskParams = {
       title: taskForm.value.title,
@@ -724,7 +778,8 @@ const publishTask = async () => {
       proofConfig: proofConfig.value,
       assignedUserIds: assignedUserIds,
       communityId: communityStore.currentCommunityId || undefined,  // 所属社区
-      tagIds: selectedTagIds.value.length > 0 ? selectedTagIds.value : undefined  // 标签
+      tagIds: selectedTagIds.value.length > 0 ? selectedTagIds.value : undefined,  // 标签
+      pointsMode: pointsMode.value,
     }
     
     console.log('[CREATE TASK] 发送请求参数:', taskParams)
@@ -745,12 +800,17 @@ const publishTask = async () => {
     console.log('[CREATE TASK] 准备跳转到任务列表...')
     await navigateTo('/tasks')
     console.log('[CREATE TASK] 跳转完成')
-  } catch (error) {
+  } catch (error: any) {
     console.error('[CREATE TASK] 发布任务失败:', error)
     console.error('[CREATE TASK] 错误详情:', {
       message: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined
     })
+
+    if (error?.code === 'SEMI_REQUIRED' || /绑定 Semi/i.test(String(error?.message || ''))) {
+      promptSemiRequired(error?.message || '发布链上积分任务前请先绑定 Semi 账号')
+      return
+    }
     
     const toast = useToast()
     const errorMessage = error instanceof Error ? error.message : '请稍后重试'
@@ -873,6 +933,14 @@ const handleClickOutside = (event: MouseEvent) => {
 }
 
 // 监听社区变化，重新加载用户列表
+watch(
+  () => communityStore.currentCommunity?.pointsMode,
+  () => {
+    syncDefaultPointsMode()
+  },
+  { immediate: true }
+)
+
 watch(() => communityStore.currentCommunityId, () => {
   if (assignUser.value) {
     loadUsers()

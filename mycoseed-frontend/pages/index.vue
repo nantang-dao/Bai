@@ -77,9 +77,14 @@
                   </NuxtLink>
                 </template>
                 <div class="space-y-4 text-center">
-                  <!-- 积分/南塘豆行：算法未定，先隐藏 -->
-                  <div class="hidden text-sm text-text-body">
-                    {{ community?.pointName || '积分' }}: <span class="text-primary">{{ community?.totalPoints ?? 0 }}</span>
+                  <!-- 当前用户在本社区的积分余额（db 账本 / chain 也为 0 起显示） -->
+                  <div
+                    v-if="userStore.isAuthenticated"
+                    class="text-sm text-text-body"
+                    data-testid="community-my-points"
+                  >
+                    我的{{ community?.pointName || '积分' }}:
+                    <span class="text-primary font-semibold">{{ community?.myPoints ?? 0 }}</span>
                   </div>
                   <div class="w-full min-h-24 rounded-2xl border border-border p-4 text-left">
                     <div class="text-sm text-text-body whitespace-pre-wrap font-mono">{{ community?.markdownIntro || '暂无介绍' }}</div>
