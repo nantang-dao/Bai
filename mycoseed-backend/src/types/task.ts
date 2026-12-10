@@ -51,6 +51,9 @@ export interface TaskInfo {
     creatorId: string  // 任务组创建者ID
     assignedUserId?: string  // 指定参与人员ID（可选，向后兼容）
     assignedUserIds?: string[]  // 指定参与人员ID列表（多人任务）
+    communityId?: string | null  // 所属社区 UUID
+    /** 任务级积分结算：覆盖社区默认；db=链下账本；chain=Semi */
+    pointsMode?: 'db' | 'chain'
     createdAt?: string
     updatedAt?: string
 }
@@ -105,6 +108,8 @@ export interface Task{
     proofConfig?: ProofConfig
     submissionInstructions?: string
     assignedUserId?: string  // 指定参与人员ID（从 taskInfo 中获取）
+    communityId?: string | null
+    pointsMode?: 'db' | 'chain'
     
     // 参与者列表（用于多人任务）
     participantsList?: Array<{
