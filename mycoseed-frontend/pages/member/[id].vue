@@ -11,9 +11,10 @@
         ⚙️
       </NuxtLink>
       <!-- 翻转卡片容器 -->
-      <div 
+      <div
+        data-testid="member-flip-card"
         class="flip-card-container"
-        :class="{ 'is-flipped': isFlipped }"
+        :class="{ 'is-flipped': isFlipped, 'cursor-default': !canFlip, 'cursor-pointer': canFlip }"
         @click="toggleFlip()"
       >
         <div class="flip-card-inner">
@@ -40,8 +41,8 @@
           <div v-if="member?.bio" class="text-sm text-gray-600 mt-2 px-4 max-w-xs mx-auto">
             {{ member.bio }}
           </div>
-          <div class="text-xs text-gray-400 mt-3 px-4">
-            点击卡片查看数字身份
+          <div v-if="flipHintText" class="text-xs text-gray-400 mt-3 px-4">
+            {{ flipHintText }}
           </div>
         </div>
             </div>
@@ -50,11 +51,15 @@
           <!-- 卡片背面：整面阻止点击冒泡，避免误触翻转；需点击「返回」才翻回正面 -->
           <div class="flip-card-face flip-card-back bg-white border border-border rounded-2xl shadow-soft p-6 pt-14 pb-8 relative" @click.stop>
             <div class="flex flex-col gap-4">
-              <!-- 钱包地址（含链标识） -->
-              <div class="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border border-border rounded-2xl shadow-soft-sm w-full min-w-0">
+              <!-- 钱包地址（有地址才显示） -->
+              <div
+                v-if="walletAddress"
+                data-testid="member-wallet-bar"
+                class="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border border-border rounded-2xl shadow-soft-sm w-full min-w-0"
+              >
                 <PixelAvatar :seed="walletAddress || 'user'" size="sm" :fallback-text="currentChain.shortName" class="flex-shrink-0" />
                 <span class="text-base truncate flex-1">{{ truncatedAddress }}</span>
-                <button 
+                <button
                   @click.stop="copyAddress"
                   class="text-gray-400 hover:text-black transition-colors cursor-pointer flex-shrink-0"
                   title="复制地址"
@@ -65,27 +70,48 @@
                 </button>
               </div>
 
-              <!-- 二维码 -->
-              <div class="flex flex-col items-center gap-4 mt-4">
-                <div class="relative">
+              <div class="flex flex-col items-center gap-3" :class="walletAddress ? 'mt-2' : ''">
+                <!-- 二维码（有地址才显示） -->
+                <div v-if="walletAddress" class="relative" data-testid="member-qr">
                   <div v-if="qrCodeUrl" class="w-32 h-32 bg-white border-4 border-black p-2">
                     <img :src="qrCodeUrl" alt="QR Code" class="w-full h-full image-pixelated" />
                   </div>
                   <div v-else class="w-32 h-32 bg-gray-100 border-4 border-black flex items-center justify-center">
-                    <span class="text-gray-400  text-sm">加载中...</span>
+                    <span class="text-gray-400 text-sm">加载中...</span>
                   </div>
                 </div>
 
-                <!-- 社区积分显示（替换原来的姓名位置） -->
-                <div v-if="userCommunity" class="flex flex-col items-center gap-2 w-full max-w-xs">
-                  <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 bg-green-200 border border-border rounded-2xl flex items-center justify-center text-xl shadow-soft">
-                      {{ userCommunity.pointName === '零废弃积分' ? '♻️' : '🌾' }}
+                <!-- 仅自己可见：积分汇总 -->
+                <div
+                  v-if="isMyProfile"
+                  data-testid="member-points"
+                  class="w-full max-w-xs text-center space-y-1.5"
+                >
+                  <template v-if="hasAnyPoints">
+                    <div
+                      v-if="showNt"
+                      data-testid="member-nt"
+                      class="text-xs text-text-body"
+                    >
+                      <span class="text-text-placeholder">NT</span>
+                      <span class="ml-1 font-medium">{{ ntBalanceDisplay }}</span>
                     </div>
-                    <div class="text-center">
-                      <div class="font-bold text-xs text-green-600">{{ userCommunity.pointName }}</div>
-                      <div class=" text-2xl">{{ formatPoints(userCommunityPoints) }} {{ getPointAbbr(userCommunity.pointName) }}</div>
+                    <div
+                      v-for="row in offchainPoints"
+                      :key="row.communityId"
+                      class="text-xs text-text-body"
+                      data-testid="member-offchain-row"
+                    >
+                      <span class="text-text-placeholder">{{ row.communityName }} · {{ row.pointName }}</span>
+                      <span class="ml-1 font-medium">{{ formatPoints(row.balance) }}</span>
                     </div>
+                  </template>
+                  <div
+                    v-else
+                    data-testid="member-points-empty"
+                    class="text-xs text-gray-400"
+                  >
+                    暂时还没有任何积分
                   </div>
                 </div>
 
@@ -282,14 +308,14 @@ import {
   getMyParticipatedEvents,
   getMyPublishedEvents,
   getWalletAddressByMemberId,
-  getUserCommunityPoints,
+  getMyPointsSummary,
   getApiBaseUrl,
   getTaskTransactions,
   type Task,
-  type Community,
   type MyPaymentsPendingResponse,
   type EventParticipationItem,
   type EventPublicationItem,
+  type PointsSummaryOffchain,
 } from '~/utils/api'
 import { getTaskRewardSymbol, weiToToken } from '~/utils/display'
 import {
@@ -341,9 +367,9 @@ const toast = useToast()
 // 钱包相关状态
 const walletAddress = ref('')
 
-// 社区积分相关状态
-const userCommunity = ref<Community | null>(null)
-const userCommunityPoints = ref(0)
+// 自己的积分汇总（仅 isMyProfile 加载）
+const offchainPoints = ref<PointsSummaryOffchain[]>([])
+const ntBalance = ref<string | null>(null)
 const currentChain = ref({
   id: 10,
   name: 'OP Mainnet',
@@ -369,6 +395,28 @@ const qrCodeUrl = computed(() => {
 const isMyProfile = computed(() => {
   return userStore.user?.id === memberId
 })
+
+const canFlip = computed(() => isMyProfile.value || !!walletAddress.value)
+
+const flipHintText = computed(() => {
+  if (isMyProfile.value) return '点击查看积分'
+  if (walletAddress.value) return '点击卡片查看数字身份'
+  return ''
+})
+
+const showNt = computed(() => {
+  const n = Number(ntBalance.value)
+  return ntBalance.value != null && Number.isFinite(n) && n > 0
+})
+
+const ntBalanceDisplay = computed(() => {
+  if (!showNt.value || ntBalance.value == null) return ''
+  const n = Number(ntBalance.value)
+  if (!Number.isFinite(n)) return ntBalance.value
+  return n.toLocaleString('zh-CN', { maximumFractionDigits: 6 })
+})
+
+const hasAnyPoints = computed(() => showNt.value || offchainPoints.value.length > 0)
 
 const tabs = [
   { id: 'ACCEPTED', label: '我参与的' },
@@ -424,8 +472,9 @@ const navigateTo = (path: string) => {
   router.push(path)
 }
 
-// 翻转卡片切换
+// 翻转卡片切换（别人无地址时不可翻）
 const toggleFlip = () => {
+  if (!canFlip.value && !isFlipped.value) return
   isFlipped.value = !isFlipped.value
 }
 
@@ -467,48 +516,25 @@ const copyAddress = async () => {
   }
 }
 
-// 社区积分相关函数
 const formatPoints = (points: number): string => {
   return points.toLocaleString('zh-CN')
 }
 
-const getPointAbbr = (pointName: string | undefined): string => {
-  if (!pointName) return 'PTS'
-  if (pointName === '零废弃积分') return 'ZWP'
-  if (pointName === '南塘豆') return 'NTD'
-  return 'PTS'
-}
-
-const loadUserCommunity = async () => {
+const loadMyPointsSummary = async () => {
+  if (!isMyProfile.value) {
+    offchainPoints.value = []
+    ntBalance.value = null
+    return
+  }
   try {
-    // 获取成员信息（使用 memberId，因为这是查看其他成员的页面）
-    const member = await getMemberById(memberId)
-    
-    if (!member) {
-      console.log('未找到成员信息')
-      return
-    }
-    
-    if (member.communities.length === 0) {
-      console.log('成员未加入任何社区')
-      return
-    }
-
-    // 获取所有社区信息
-    const allCommunities = await getCommunities()
-    
-    // 找到用户所属的第一个社区
-    const community = allCommunities.find(c => member.communities.includes(c.id))
-    
-    if (community) {
-      userCommunity.value = community
-      
-      // 从 API 获取真实的社区积分（使用 memberId）
-      const points = await getUserCommunityPoints(memberId, community.id)
-      userCommunityPoints.value = points
-    }
+    const summary = await getMyPointsSummary()
+    offchainPoints.value = (summary.offchain || []).filter((r) => Number(r.balance) > 0)
+    const n = summary.nt != null ? Number(summary.nt) : 0
+    ntBalance.value = summary.nt != null && Number.isFinite(n) && n > 0 ? summary.nt : null
   } catch (error) {
-    console.error('Failed to load user community:', error)
+    console.error('Failed to load points summary:', error)
+    offchainPoints.value = []
+    ntBalance.value = null
   }
 }
 
@@ -745,9 +771,9 @@ onMounted(async () => {
     } catch (error) {
       console.error('Failed to load wallet address:', error)
     }
-    
-    // 加载社区积分信息
-    await loadUserCommunity()
+
+    // 仅自己加载积分汇总
+    await loadMyPointsSummary()
     
     if (member.value) {
       // 获取成员所属的社群信息
@@ -809,17 +835,16 @@ onActivated(() => {
   image-rendering: pixelated;
 }
 
-/* 翻转卡片样式 */
+/* 翻转卡片：翻开后背面相对定位，高度随积分列表自适应拉长 */
 .flip-card-container {
   width: 100%;
   perspective: 1000px;
-  cursor: pointer;
 }
 
 .flip-card-inner {
   position: relative;
   width: 100%;
-  height: 100%;
+  min-height: 340px;
   transform-style: preserve-3d;
   transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -829,10 +854,13 @@ onActivated(() => {
 }
 
 .flip-card-face {
-  position: relative;
   width: 100%;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
+}
+
+.flip-card-front {
+  position: relative;
 }
 
 .flip-card-back {
@@ -840,7 +868,18 @@ onActivated(() => {
   top: 0;
   left: 0;
   width: 100%;
-  height: 100%;
+  min-height: 100%;
   transform: rotateY(180deg);
+}
+
+.flip-card-container.is-flipped .flip-card-front {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.flip-card-container.is-flipped .flip-card-back {
+  position: relative;
+  height: auto;
 }
 </style>

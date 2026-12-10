@@ -7,6 +7,8 @@ import { clearSessionCookie } from '../services/session'
 import { cookieOptsForFrontend } from '../utils/sessionCookieOpts'
 import { resolveReturnOrigin } from '../utils/frontendOrigins'
 import { buildSoftDeletePatch, isSoftDeletedUser } from '../utils/userSoftDelete'
+import { listPositiveOffchainPoints } from '../services/pointLedger'
+import { getNtBalanceForAddress } from '../services/ntBalance'
 
 const CONFLICT_MSG =
   '该标识已被其他账号使用。请先登录原账号，在设置中解绑或注销后再试。'
@@ -254,6 +256,40 @@ export const linkEmailController = async (req: AuthRequest, res: Response) => {
   }
 }
 
+/** GET /api/auth/me/points-summary — 仅本人：链下非 0 + NT（有钱包时） */
+export const pointsSummaryController = async (req: AuthRequest, res: Response) => {
+  try {
+    if (!req.user) return res.status(401).json({ result: 'error', message: 'Unauthorized' })
+
+    const { data: user, error: userError } = await supabase
+      .from('users')
+      .select('id, evm_chain_address, deleted_at, name, handle')
+      .eq('id', req.user.id)
+      .single()
+    if (userError || !user || isSoftDeletedUser(user as any)) {
+      return res.status(401).json({ result: 'error', message: 'Unauthorized' })
+    }
+
+    let offchain: Awaited<ReturnType<typeof listPositiveOffchainPoints>> = []
+    try {
+      offchain = await listPositiveOffchainPoints(req.user.id)
+    } catch (e) {
+      console.error('[points-summary] offchain', e)
+      offchain = []
+    }
+
+    let nt: string | null = null
+    if (user.evm_chain_address) {
+      nt = await getNtBalanceForAddress(user.evm_chain_address)
+    }
+
+    res.json({ result: 'ok', offchain, nt })
+  } catch (error: any) {
+    console.error('pointsSummary error:', error)
+    res.status(500).json({ result: 'error', message: error.message || 'Failed to load points' })
+  }
+}
+
 /** POST /api/auth/unlink  body: { method: 'phone'|'email'|'semi' } */
 export const unlinkController = async (req: AuthRequest, res: Response) => {
   try {
@@ -283,7 +319,9 @@ export const unlinkController = async (req: AuthRequest, res: Response) => {
     } else {
       if (!user.semi_id) return res.status(400).json({ result: 'error', message: '未关联 Semi' })
       update.semi_id = null
-      // 不解绑时清空钱包：保留地址便于链上社区；仅清 semi_id
+      update.evm_chain_address = null
+      update.evm_chain_active_key = null
+      update.encrypted_keys = null
     }
 
     const next = {

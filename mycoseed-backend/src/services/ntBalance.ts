@@ -1,0 +1,46 @@
+import { Contract, JsonRpcProvider, formatUnits } from 'ethers'
+
+/** NT on Optimism — same address as frontend / alchemy helpers */
+export const NT_TOKEN_ADDRESS =
+  process.env.NT_TOKEN_ADDRESS || '0x7563cb33148cD2b929ed85e69F697be13b515Bd0'
+
+const ERC20_ABI = [
+  'function balanceOf(address owner) view returns (uint256)',
+  'function decimals() view returns (uint8)',
+]
+
+function optimismRpcUrl(): string {
+  if (process.env.OPTIMISM_RPC_URL) return process.env.OPTIMISM_RPC_URL
+  if (process.env.ALCHEMY_API_KEY) {
+    return `https://opt-mainnet.g.alchemy.com/v2/${process.env.ALCHEMY_API_KEY}`
+  }
+  return 'https://mainnet.optimism.io'
+}
+
+/**
+ * Read NT ERC20 balance for a wallet on Optimism.
+ * Returns human-readable string, or null on missing address / read failure.
+ */
+export async function getNtBalanceForAddress(
+  walletAddress: string | null | undefined
+): Promise<string | null> {
+  const addr = String(walletAddress || '').trim()
+  if (!addr || !addr.startsWith('0x') || addr.length < 10) return null
+
+  try {
+    const provider = new JsonRpcProvider(optimismRpcUrl(), 10)
+    const token = new Contract(NT_TOKEN_ADDRESS, ERC20_ABI, provider)
+    const [raw, decimals] = await Promise.all([
+      token.balanceOf(addr) as Promise<bigint>,
+      token.decimals().catch(() => 18) as Promise<number>,
+    ])
+    const formatted = formatUnits(raw, Number(decimals) || 18)
+    // trim trailing zeros but keep at least one digit
+    const n = Number(formatted)
+    if (!Number.isFinite(n) || n <= 0) return '0'
+    return formatted.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')
+  } catch (e) {
+    console.error('[ntBalance] balanceOf failed:', e)
+    return null
+  }
+}

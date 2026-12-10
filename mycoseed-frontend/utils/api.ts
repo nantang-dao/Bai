@@ -1403,6 +1403,36 @@ export const unlinkLoginMethod = async (
   return parseAuthJson(res)
 }
 
+export type PointsSummaryOffchain = {
+  communityId: string
+  communityName: string
+  pointName: string
+  balance: number
+}
+
+export type PointsSummary = {
+  offchain: PointsSummaryOffchain[]
+  nt: string | null
+}
+
+/** 当前登录用户积分汇总（链下非 0 + NT） */
+export const getMyPointsSummary = async (baseUrl?: string): Promise<PointsSummary> => {
+  const url = baseUrl || getApiBaseUrl()
+  const res = await fetchWithCreds(`${url}/api/auth/me/points-summary`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.message || `points-summary failed: ${res.status}`)
+  }
+  const data = await res.json()
+  return {
+    offchain: Array.isArray(data.offchain) ? data.offchain : [],
+    nt: data.nt != null && data.nt !== '' ? String(data.nt) : null,
+  }
+}
+
 /** 软注销当前账号 */
 export const softDeleteAccount = async (baseUrl: string) => {
   const returnOrigin = typeof window !== 'undefined' ? window.location.origin : undefined

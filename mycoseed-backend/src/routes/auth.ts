@@ -25,6 +25,7 @@ import {
     linkEmailController,
     unlinkController,
     softDeleteMeController,
+    pointsSummaryController,
 } from '../controllers/accountSecurityController'
 import {authenticate} from '../middleware/auth'
 
@@ -53,6 +54,7 @@ router.post('/unlink', authenticate, unlinkController)
 router.delete('/me', authenticate, softDeleteMeController)
 
 router.get('/me',authenticate,getMeController)  // 获取当前用户信息
+router.get('/me/points-summary', authenticate, pointsSummaryController)
 router.patch('/me', authenticate, updateProfileController)  // 更新用户资料
 router.get('/users', authenticate, getAllUsersController)  // 获取所有用户列表（需要认证）- 必须在 /users/:id 之前
 router.get('/users/:id', getUserByIdController)  // 获取用户信息（不需要认证，用于公开信息）

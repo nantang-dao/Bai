@@ -41,6 +41,39 @@ export async function getMyPoints(communityId: string, userId: string): Promise<
   return parseFloat(String(data?.balance ?? 0)) || 0
 }
 
+export type OffchainPointRow = {
+  communityId: string
+  communityName: string
+  pointName: string
+  balance: number
+}
+
+/** 当前用户全平台链下余额（仅 balance > 0） */
+export async function listPositiveOffchainPoints(userId: string): Promise<OffchainPointRow[]> {
+  const { data, error } = await supabase
+    .from('point_balances')
+    .select('community_id, balance, communities!inner(id, name, point_name)')
+    .eq('user_id', userId)
+    .gt('balance', 0)
+  if (error) throw error
+
+  const rows: OffchainPointRow[] = []
+  for (const row of data || []) {
+    const balance = parseFloat(String((row as any).balance ?? 0)) || 0
+    if (balance <= 0) continue
+    const community = (row as any).communities
+    const c = Array.isArray(community) ? community[0] : community
+    rows.push({
+      communityId: String((row as any).community_id),
+      communityName: String(c?.name || '社区'),
+      pointName: String(c?.point_name || '积分'),
+      balance,
+    })
+  }
+  rows.sort((a, b) => a.communityName.localeCompare(b.communityName, 'zh-CN'))
+  return rows
+}
+
 /**
  * 任务奖励 Mint 入账（幂等：同一 task_id 的 task_reward 只入一次）
  * @returns credited=true 表示本次新入账；false 表示此前已入过
