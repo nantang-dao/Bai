@@ -1,176 +1,148 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-background">
-    <!-- 桌面端Header：包含登出按钮 -->
-    <LayoutHeader 
-      :current-page="currentPage" 
-      @navigate="handleNavigate"
-      class="hidden md:flex"
-    />
-    
-    <!-- Mobile Header (Simplified) -->
-    <div class="md:hidden h-14 bg-card border-b border-border flex items-center justify-between sticky top-0 z-50 px-4">
-      <div class="flex items-center gap-2 flex-1 min-w-0">
-        <div class="w-8 h-8 rounded-xl overflow-hidden flex-shrink-0 bg-primary flex items-center justify-center">
-          <img v-if="mobileCommunityStore.currentCommunity?.avatarUrl" :src="mobileCommunityStore.currentCommunity.avatarUrl" :alt="mobileCommunityStore.currentCommunity?.name" class="w-full h-full object-cover" />
-          <img v-else src="/images/icons/myco-seed-logo.svg" alt="MycoSeed" class="w-5 h-5" />
-        </div>
-        <div class="flex-1 min-w-0">
-          <div class="font-medium text-text-title text-base truncate">
-            {{ mobileCurrentCommunityName || '未选择社区' }}
+  <div class="min-h-screen bg-background">
+    <!-- 桌面侧栏 -->
+    <LayoutSidebar />
+
+    <div class="lg:pl-60 min-h-screen flex flex-col">
+      <!-- 桌面顶栏 -->
+      <LayoutHeader />
+
+      <!-- 移动顶栏 -->
+      <div class="lg:hidden h-14 bg-card border-b border-border flex items-center justify-between gap-2 sticky top-0 z-40 px-4">
+        <div class="flex items-center gap-2.5 flex-1 min-w-0">
+          <div class="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 bg-muted flex items-center justify-center">
+            <img
+              v-if="communityStore.currentCommunity?.avatarUrl"
+              :src="communityStore.currentCommunity.avatarUrl"
+              :alt="communityStore.currentCommunity?.name"
+              class="w-full h-full object-cover"
+            />
+            <img v-else src="/images/icons/myco-seed-logo.svg" alt="MycoSeed" class="w-5 h-5" />
           </div>
-          <NuxtLink :to="communitiesPathWithFrom" class="text-sm text-primary font-medium">
-            切换社区 &gt;
+          <div class="flex-1 min-w-0">
+            <div class="font-semibold text-text-title text-sm truncate">
+              {{ currentCommunityName || '未选择社区' }}
+            </div>
+            <NuxtLink :to="communitiesPathWithFrom" class="text-xs text-primary font-medium leading-tight">
+              切换
+            </NuxtLink>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <NuxtLink
+            :to="mallPath"
+            class="w-9 h-9 flex items-center justify-center rounded-lg bg-muted text-text-body hover:text-text-title transition-colors"
+            title="社区商城"
+            aria-label="社区商城"
+          >
+            <Icon name="heroicons:shopping-bag" class="w-5 h-5" />
           </NuxtLink>
+          <NuxtLink
+            v-if="userStore.isAuthenticated"
+            to="/messages"
+            class="relative w-9 h-9 flex items-center justify-center rounded-lg bg-muted text-text-body hover:text-text-title transition-colors"
+            title="消息"
+            aria-label="消息"
+          >
+            <Icon name="heroicons:bell" class="w-5 h-5" />
+            <span
+              v-if="hasUnread"
+              class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B91C1C] ring-2 ring-card"
+            />
+          </NuxtLink>
+          <button
+            v-if="userStore.isAuthenticated"
+            type="button"
+            class="cursor-pointer rounded-full hover:opacity-85 transition-opacity"
+            title="个人主页"
+            aria-label="个人主页"
+            @click="navigateToProfile"
+          >
+            <PixelAvatar
+              :src="userStore.user?.avatar || ''"
+              :seed="userStore.user?.name || userStore.user?.id || 'user'"
+              size="sm"
+            />
+          </button>
+          <PixelButton v-else size="sm" @click="router.push('/auth/login')">登录</PixelButton>
         </div>
       </div>
-      
-      <div class="flex items-center gap-2 shrink-0">
-        <NuxtLink
-          :to="mallPath"
-          class="w-10 h-10 flex items-center justify-center rounded-xl bg-amber-500 text-white font-medium text-sm transition-all active:scale-95 shadow-soft"
-          title="社区商城"
-        >
-          🛒
-        </NuxtLink>
-        <NuxtLink
-          v-if="mobileUserStore.isAuthenticated"
-          to="/messages"
-          class="relative w-10 h-10 flex items-center justify-center rounded-xl bg-primary text-white transition-all hover:scale-105 flex-shrink-0 shadow-soft"
-          title="消息"
-        >
-          🔔
-          <span
-            v-if="mobileHasUnread"
-            class="absolute top-1 right-1 w-2.5 h-2.5 rounded-full bg-red-500"
-          />
-        </NuxtLink>
-        <div
-          v-if="mobileUserStore.isAuthenticated"
-          class="cursor-pointer hover:scale-105 transition-transform"
-          @click="navigateToProfile"
-          title="个人主页"
-        >
-          <PixelAvatar
-            v-if="mobileUserStore.user?.avatar"
-            :src="mobileUserStore.user.avatar"
-            size="md"
-          />
-          <PixelAvatar
-            v-else
-            :seed="mobileUserStore.user?.name || mobileUserStore.user?.id || 'user'"
-            size="md"
-          />
-        </div>
-      </div>
+
+      <!-- 主内容区域 -->
+      <main class="relative flex-grow w-full px-4 lg:px-6 py-4 lg:py-6 pb-[72px] lg:pb-6">
+        <NuxtPage />
+      </main>
     </div>
-    
-    <!-- 主内容区域 -->
-    <main class="relative flex-grow w-full md:container md:mx-auto px-2 md:px-4 py-4 md:py-8 md:max-w-6xl pb-20">
-      <NuxtPage />
-    </main>
 
-    <!-- 底部导航 -->
+    <!-- 移动底栏 -->
     <LayoutBottomNav />
-
-    <!-- Footer (Desktop Only) -->
-    <footer class="h-14 w-full bg-muted border-t border-border mt-auto hidden md:flex items-center justify-center">
-      <span class="text-sm text-text-body">© 2024 MycoSeed</span>
-    </footer>
 
     <UNotifications />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import LayoutSidebar from '~/components/layout/Sidebar.vue'
+import LayoutHeader from '~/components/layout/Header.vue'
+import LayoutBottomNav from '~/components/layout/BottomNav.vue'
+import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
+import PixelButton from '~/components/pixel/PixelButton.vue'
 import { useCommunityStore } from '~/stores/community'
 import { useUserStore } from '~/stores/user'
 import { useApi } from '~/composables/useApi'
-import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
 
 const route = useRoute()
-const mobileCommunityStore = useCommunityStore()
-const mobileUserStore = useUserStore()
-const mobileApi = useApi()
-const currentPage = ref('hub')
-const mobileHasUnread = ref(false)
+const router = useRouter()
+const communityStore = useCommunityStore()
+const userStore = useUserStore()
+const api = useApi()
+const hasUnread = ref(false)
 
-const mobileCurrentCommunityName = computed(() => {
-  return mobileCommunityStore.currentCommunity?.name || null
-})
+const currentCommunityName = computed(() => communityStore.currentCommunity?.name || null)
 
-/** 前往社区广场时带上当前路径，便于选完社区后返回（如从任务页来的则回任务页） */
 const communitiesPathWithFrom = computed(() => {
   const from = route.fullPath && route.fullPath !== '/communities' ? encodeURIComponent(route.fullPath) : ''
   return from ? `/communities?from=${from}` : '/communities'
 })
 
 const mallPath = computed(() => {
-  const id = mobileCommunityStore.currentCommunityId
+  const id = communityStore.currentCommunityId
   if (!id) return '/communities'
   return `/community/${id}/marketplace`
 })
 
 onMounted(async () => {
-  await mobileCommunityStore.initialize()
+  await communityStore.initialize()
   await refreshMobileUnread()
 })
 
 async function refreshMobileUnread() {
-  if (!mobileUserStore.isAuthenticated) {
-    mobileHasUnread.value = false
+  if (!userStore.isAuthenticated) {
+    hasUnread.value = false
     return
   }
   try {
-    const communityId = mobileCommunityStore.currentCommunityId
-    const summary = await mobileApi.getNotificationSummary({ communityId })
-    mobileHasUnread.value = !!summary.hasUnread
-  } catch {}
-}
-
-function navigateToProfile() {
-  const user = mobileUserStore.user
-  if (user?.id) {
-    navigateTo(`/member/${user.id}`)
+    const summary = await api.getNotificationSummary({ communityId: communityStore.currentCommunityId })
+    hasUnread.value = !!summary.hasUnread
+  } catch {
+    // 忽略错误，避免影响布局
   }
 }
 
-const handleNavigate = (page: string) => {
-  currentPage.value = page
-  const targetPath = page === 'hub' ? '/' : '/' + page
-  navigateTo(targetPath)
+function navigateToProfile() {
+  const user = userStore.user
+  if (user?.id) {
+    router.push(`/member/${user.id}`)
+  } else {
+    router.push('/auth/login')
+  }
 }
+
+watch(
+  () => [communityStore.currentCommunityId, userStore.isAuthenticated],
+  () => refreshMobileUnread()
+)
 </script>
-
-<style scoped>
-.dropdown-enter-active,
-.dropdown-leave-active {
-  transition: all 0.2s ease;
-}
-
-.dropdown-enter-from {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.dropdown-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-.modal-enter-active,
-.modal-leave-active {
-  transition: all 0.3s ease;
-}
-
-.modal-enter-from,
-.modal-leave-to {
-  opacity: 0;
-}
-
-.modal-enter-from > div,
-.modal-leave-to > div {
-  transform: scale(0.9);
-}
-</style>

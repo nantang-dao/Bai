@@ -1,11 +1,11 @@
 <template>
-  <div 
-    class="relative overflow-hidden rounded-full bg-input-bg shadow-soft flex items-center justify-center"
+  <div
+    class="relative overflow-hidden rounded-full bg-input-bg border border-border flex items-center justify-center shrink-0"
     :class="sizeClasses"
   >
-    <img 
-      v-if="effectiveSrc" 
-      :src="effectiveSrc" 
+    <img
+      v-if="effectiveSrc"
+      :src="effectiveSrc"
       alt="Avatar"
       class="w-full h-full object-cover"
       @error="onImgError"
@@ -13,7 +13,7 @@
     <!-- 无头像或加载失败时：显示 fallbackText（如链名）或首字圆形占位 -->
     <div
       v-else
-      class="w-full h-full flex items-center justify-center rounded-full text-white font-bold select-none"
+      class="w-full h-full flex items-center justify-center rounded-full text-white font-semibold select-none"
       :class="initialSizeClass"
       :style="{ backgroundColor: initialBgColor }"
     >
@@ -87,7 +87,7 @@ const displayInitial = computed(() => {
 })
 
 const initialBgColor = computed(() => {
-  const colors = ['#00B3B3', '#2D8CFF', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#6366f1']
+  const colors = ['#4F46E5', '#6366F1', '#0EA5E9', '#047857', '#B45309', '#7C3AED', '#DB2777']
   let n = 0
   for (let i = 0; i < (props.seed || '').length; i++) n += (props.seed || '').charCodeAt(i)
   return colors[n % colors.length]

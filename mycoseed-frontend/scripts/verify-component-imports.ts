@@ -12,6 +12,10 @@ const SUBDIR_COMPONENTS: Array<{ tag: string; importPath: string }> = [
   { tag: 'PixelButton', importPath: 'pixel/PixelButton.vue' },
   { tag: 'PixelAvatar', importPath: 'pixel/PixelAvatar.vue' },
   { tag: 'ShareToCommunityModal', importPath: 'tasks/ShareToCommunityModal.vue' },
+  { tag: 'UiPageHeader', importPath: 'ui/UiPageHeader.vue' },
+  { tag: 'UiBadge', importPath: 'ui/UiBadge.vue' },
+  { tag: 'UiEmptyState', importPath: 'ui/UiEmptyState.vue' },
+  { tag: 'UiSkeleton', importPath: 'ui/UiSkeleton.vue' },
 ]
 
 function walkVueFiles(dir: string): string[] {

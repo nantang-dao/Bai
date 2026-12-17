@@ -1,417 +1,578 @@
 <template>
-  <div class="space-y-8">
-    <!-- 如果没有选择社区，显示提示 -->
-    <div v-if="!communityStore.currentCommunityId" class="text-center py-12 bg-card rounded-3xl shadow-soft p-6">
-      <p class="text-lg text-text-body mb-4">请先选择或加入一个社区</p>
-      <p class="text-sm text-text-placeholder mb-4">点击底部「社区广场」浏览并加入社区，或点击顶部切换已加入的社区</p>
-      <NuxtLink to="/communities" class="text-primary font-medium">前往社区广场</NuxtLink>
+  <div class="max-w-[1280px] mx-auto">
+    <!-- 没有选择社区 -->
+    <div v-if="!communityStore.currentCommunityId" class="bg-card rounded-2xl border border-border shadow-soft">
+      <UiEmptyState
+        title="还没有选择社区"
+        description="前往社区广场浏览并加入社区，或通过左上角切换已加入的社区。"
+        icon="heroicons:building-office-2"
+      >
+        <template #action>
+          <PixelButton @click="navigateTo('/communities')">前往社区广场</PixelButton>
+        </template>
+      </UiEmptyState>
     </div>
 
-    <!-- 社区面板内容 -->
-    <div v-else>
-      <!-- 社区卡片：背景图轮播 + 底部名称与简介 -->
-      <div class="rounded-3xl shadow-soft overflow-hidden bg-card border border-border">
-        <div class="relative h-48 md:h-64 w-full overflow-hidden">
-          <!-- 背景图轮播（最多三张自动切换） -->
-          <template v-if="bannerImages.length">
-            <div
-              v-for="(url, i) in bannerImages"
-              :key="url"
-              class="absolute inset-0 bg-cover bg-center transition-opacity duration-1000"
-              :style="{ backgroundImage: `url(${url})` }"
-              :class="currentBannerIndex === i ? 'opacity-100 z-10' : 'opacity-0 z-0'"
+    <!-- 社区内容 -->
+    <div v-else class="space-y-4">
+      <!-- 页头 -->
+      <UiPageHeader :title="community?.name || '社区首页'" :subtitle="community?.description || ''">
+        <template #actions>
+          <PixelButton
+            v-if="isCommunityAdmin && community?.id"
+            @click="navigateTo(`/community/${community.id}/manage`)"
+          >
+            <Icon name="heroicons:cog-6-tooth" class="w-4 h-4" />
+            <span>管理社区</span>
+          </PixelButton>
+        </template>
+      </UiPageHeader>
+
+      <!-- 精简横幅 -->
+      <div
+        class="relative h-[72px] sm:h-20 md:h-24 rounded-2xl overflow-hidden border border-border bg-card"
+        data-testid="community-banner"
+      >
+        <template v-if="bannerImages.length">
+          <div
+            v-for="(url, i) in bannerImages"
+            :key="url"
+            class="absolute inset-0 bg-cover bg-center transition-opacity duration-700"
+            :style="{ backgroundImage: `url(${url})` }"
+            :class="currentBannerIndex === i ? 'opacity-100 z-10' : 'opacity-0 z-0'"
+          />
+          <div class="absolute inset-0 z-20 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
+        </template>
+        <div v-else class="absolute inset-0 bg-gradient-to-r from-primary to-[#6366F1]" />
+
+        <div class="absolute inset-0 z-30 flex items-end justify-between gap-3 p-3 md:p-4">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-lg overflow-hidden border border-white/40 bg-white/20 shrink-0 flex items-center justify-center">
+              <img
+                v-if="community?.avatarUrl"
+                :src="community.avatarUrl"
+                :alt="community.name"
+                class="w-full h-full object-cover"
+              />
+              <img v-else src="/images/icons/myco-seed-logo.svg" alt="MycoSeed" class="w-6 h-6" />
+            </div>
+            <div class="min-w-0">
+              <div class="text-sm md:text-base font-semibold text-white truncate">
+                {{ community?.name || '正在加载...' }}
+              </div>
+              <div class="text-xs text-white/80 truncate">
+                {{ community?.description || '菌丝网络中的一个和平村庄。' }}
+              </div>
+            </div>
+          </div>
+          <div v-if="bannerImages.length > 1" class="flex items-center gap-1.5 shrink-0 pb-1">
+            <button
+              v-for="(_, i) in bannerImages"
+              :key="i"
+              type="button"
+              class="w-1.5 h-1.5 rounded-full transition-colors"
+              :class="currentBannerIndex === i ? 'bg-white' : 'bg-white/40'"
+              :aria-label="`切换到第 ${i + 1} 张背景图`"
+              @click="currentBannerIndex = i"
             />
-          </template>
-          <div v-else class="absolute inset-0 bg-gradient-to-br from-primary to-accent" />
-        </div>
-        <div class="px-4 py-3 border-t border-border bg-card">
-          <h2 class="font-bold text-text-title text-lg truncate">{{ community?.name || '正在加载...' }}</h2>
-          <p class="text-sm text-text-placeholder truncate mt-0.5">{{ community?.description || '菌丝网络中的一个和平村庄。' }}</p>
+          </div>
         </div>
       </div>
 
-      <!-- Village Content Grid -->
-      <div class="space-y-6">
-        
-        <!-- Main Content (Tabs) -->
-        <div class="space-y-6">
-          
-          <!-- Tab Navigation -->
-          <div class="flex border-b border-border gap-2">
-            <button 
-              v-for="tab in tabs" 
-              :key="tab.id"
-              @click="activeTab = tab.id"
-              :class="[
-                'px-4 py-2 rounded-t-2xl text-sm font-medium transition-all -mb-px',
-                activeTab === tab.id ? 'bg-primary text-white' : 'bg-input-bg text-text-body hover:bg-muted'
-              ]"
+      <!-- 统计条 -->
+      <div
+        class="bg-card rounded-xl border border-border shadow-soft grid grid-cols-2 md:grid-cols-4"
+        data-testid="community-stats"
+      >
+        <div class="px-4 py-3 border-border [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b md:border-b-0 md:border-r md:last:border-r-0">
+          <div class="text-xs text-text-placeholder">成员</div>
+          <div class="text-lg font-semibold text-text-title tabular-nums mt-0.5">{{ community?.memberCount ?? 0 }}</div>
+        </div>
+        <div class="px-4 py-3 border-border [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b md:border-b-0 md:border-r md:last:border-r-0">
+          <div class="text-xs text-text-placeholder">公告</div>
+          <div class="text-lg font-semibold text-text-title tabular-nums mt-0.5">{{ announcements.length }}</div>
+        </div>
+        <div class="px-4 py-3 border-border [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b md:border-b-0 md:border-r md:last:border-r-0">
+          <div class="text-xs text-text-placeholder">动态</div>
+          <div class="text-lg font-semibold text-text-title tabular-nums mt-0.5" data-testid="community-post-total">{{ postsTotal }}</div>
+        </div>
+        <div class="px-4 py-3 [&:nth-child(odd)]:border-r md:border-r-0">
+          <div class="text-xs text-text-placeholder">我的{{ community?.pointName || '积分' }}</div>
+          <div class="text-lg font-semibold text-primary tabular-nums mt-0.5" data-testid="community-my-points">
+            <template v-if="userStore.isAuthenticated">{{ community?.myPoints ?? 0 }}</template>
+            <template v-else>—</template>
+          </div>
+        </div>
+      </div>
+
+      <!-- 文字 Tab -->
+      <div class="flex items-center gap-6 border-b border-border" role="tablist">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab.id"
+          class="relative pb-2.5 text-sm font-medium transition-colors"
+          :class="activeTab === tab.id ? 'text-primary' : 'text-text-body hover:text-text-title'"
+          @click="activeTab = tab.id"
+        >
+          {{ tab.label }}
+          <span
+            v-if="activeTab === tab.id"
+            class="absolute left-0 right-0 -bottom-px h-0.5 bg-primary rounded-full"
+          />
+        </button>
+      </div>
+
+      <!-- 简介 Tab -->
+      <div v-if="activeTab === 'INTRO'" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+        <div class="space-y-4 min-w-0">
+          <PixelCard>
+            <template #header>
+              <span class="flex-1">关于我们</span>
+              <NuxtLink
+                v-if="isCommunityAdmin && community?.id"
+                :to="`/community/${community.id}/edit`"
+                class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-text-body hover:bg-muted hover:text-text-title transition-colors"
+                title="编辑"
+              >
+                <Icon name="heroicons:pencil-square" class="w-4 h-4" />
+              </NuxtLink>
+            </template>
+            <div class="text-sm text-text-body whitespace-pre-wrap">{{ community?.markdownIntro || '暂无介绍' }}</div>
+          </PixelCard>
+          <PixelCard v-if="announcements.length">
+            <template #header>
+              <span class="flex-1">公告</span>
+              <NuxtLink
+                v-if="isCommunityAdmin && community?.id"
+                :to="`/community/${community.id}/manage`"
+                class="text-xs text-primary font-medium hover:underline"
+              >
+                管理
+              </NuxtLink>
+            </template>
+            <ul class="space-y-3">
+              <li v-for="a in sortedAnnouncements" :key="a.id" class="flex items-start gap-2">
+                <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <div class="min-w-0">
+                  <div class="text-sm font-medium text-text-title">
+                    {{ a.title }}
+                    <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
+                  </div>
+                  <p v-if="a.content" class="text-xs text-text-body mt-0.5 whitespace-pre-wrap">{{ a.content }}</p>
+                </div>
+              </li>
+            </ul>
+          </PixelCard>
+        </div>
+
+        <aside class="space-y-4">
+          <PixelCard>
+            <template #header>成员 ({{ community?.memberCount || 0 }})</template>
+            <div class="grid grid-cols-3 gap-2">
+              <button
+                v-for="member in members.slice(0, 12)"
+                :key="member.id"
+                type="button"
+                class="flex flex-col items-center gap-1.5 p-2 rounded-lg hover:bg-muted transition-colors min-w-0"
+                @click="navigateTo(`/member/${member.id}`)"
+              >
+                <PixelAvatar
+                  :src="member.avatar || ''"
+                  :seed="member.name || member.id"
+                  size="md"
+                  class="!w-10 !h-10"
+                />
+                <span class="text-xs text-text-title truncate w-full text-center" :title="member.name || '未命名'">
+                  {{ member.name || '未命名' }}
+                </span>
+              </button>
+            </div>
+            <div v-if="members.length > 12" class="text-xs text-text-placeholder mt-2 text-center">
+              还有 {{ members.length - 12 }} 位成员
+            </div>
+          </PixelCard>
+        </aside>
+      </div>
+
+      <!-- 社区圈 Tab -->
+      <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+        <!-- 左侧 feed -->
+        <div class="space-y-3 min-w-0">
+          <!-- 发布入口 -->
+          <div v-if="userStore.user" class="bg-card rounded-xl border border-border shadow-soft p-4 flex items-center gap-3">
+            <PixelAvatar
+              :src="userStore.user.avatar || ''"
+              :seed="userStore.user.name || userStore.user.id || 'user'"
+              size="sm"
+            />
+            <button
+              type="button"
+              class="flex-1 min-w-0 text-left h-9 px-3 rounded-lg bg-muted text-sm text-text-placeholder hover:text-text-body transition-colors truncate"
+              @click="navigateTo('/post/create')"
             >
-              {{ tab.label }}
+              分享新鲜事…
             </button>
+            <PixelButton @click="navigateTo('/post/create')">发动态</PixelButton>
+          </div>
+          <div v-else class="bg-card rounded-xl border border-border shadow-soft p-4 flex items-center justify-between gap-3">
+            <span class="text-sm text-text-body">登录后可以发布动态</span>
+            <PixelButton size="sm" @click="router.push('/auth/login')">登录</PixelButton>
           </div>
 
-          <!-- INTRO TAB -->
-          <div v-if="activeTab === 'INTRO'" class="space-y-6">
-            <!-- Town Hall (Governance & Members) -->
-            <!-- 公告 -->
-            <PixelCard v-if="announcements.length > 0" class="mb-6">
-              <template #header>
-                <span>公告</span>
-                <NuxtLink v-if="isCommunityAdmin && community?.id" :to="`/community/${community.id}/manage`" class="text-sm ml-2">管理</NuxtLink>
+          <!-- 加载 -->
+          <UiSkeleton v-if="postsLoading && posts.length === 0" :count="3" />
+
+          <!-- 错误 -->
+          <div v-else-if="postsError" class="bg-card rounded-xl border border-border shadow-soft">
+            <div class="text-center py-10 px-4">
+              <p class="text-sm text-destructive">{{ postsError }}</p>
+              <PixelButton variant="secondary" size="sm" class="mt-3" @click="loadPosts(true)">重试</PixelButton>
+            </div>
+          </div>
+
+          <!-- 空态 -->
+          <div v-else-if="posts.length === 0" class="bg-card rounded-xl border border-border shadow-soft">
+            <UiEmptyState
+              title="还没有动态"
+              description="发一条动态，和社区成员打个招呼。"
+              icon="heroicons:chat-bubble-oval-left"
+            >
+              <template #action>
+                <PixelButton v-if="userStore.user" @click="navigateTo('/post/create')">发动态</PixelButton>
               </template>
-              <ul class="space-y-2 text-left text-sm text-text-body">
-                <li v-for="a in announcements" :key="a.id" class="flex items-start gap-2">
-                  <span v-if="a.isPinned" class="text-primary shrink-0">📌</span>
-                  <span class="font-medium text-text-title">{{ a.title }}</span>
-                  <span class="text-text-placeholder">{{ a.content ? ' · ' + (a.content.slice(0, 60) + (a.content.length > 60 ? '…' : '')) : '' }}</span>
-                </li>
-              </ul>
-            </PixelCard>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <PixelCard>
-                <template #header>
-                  <span>关于我们</span>
-                  <NuxtLink v-if="isCommunityAdmin && community?.id" :to="`/community/${community.id}/edit`" class="inline-flex items-center justify-center w-7 h-7 rounded-lg ml-2 text-text-body hover:bg-input-bg" title="编辑">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/></svg>
-                  </NuxtLink>
-                </template>
-                <div class="space-y-4 text-center">
-                  <!-- 当前用户在本社区的积分余额（db 账本 / chain 也为 0 起显示） -->
-                  <div
-                    v-if="userStore.isAuthenticated"
-                    class="text-sm text-text-body"
-                    data-testid="community-my-points"
-                  >
-                    我的{{ community?.pointName || '积分' }}:
-                    <span class="text-primary font-semibold">{{ community?.myPoints ?? 0 }}</span>
-                  </div>
-                  <div class="w-full min-h-24 rounded-2xl border border-border p-4 text-left">
-                    <div class="text-sm text-text-body whitespace-pre-wrap font-mono">{{ community?.markdownIntro || '暂无介绍' }}</div>
+            </UiEmptyState>
+          </div>
+
+          <!-- 动态列表 -->
+          <template v-else>
+            <article
+              v-for="post in posts"
+              :key="post.id"
+              class="bg-card rounded-xl border border-border shadow-soft p-4"
+              data-testid="post-card"
+            >
+              <!-- 帖子头 -->
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <PixelAvatar
+                    :src="post.author?.avatar || ''"
+                    :seed="post.author?.name || post.authorId"
+                    size="sm"
+                  />
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold text-text-title truncate">{{ post.author?.name || '用户' }}</div>
+                    <div class="text-xs text-text-placeholder">{{ formatTimeAgo(post.createdAt) }}</div>
                   </div>
                 </div>
-              </PixelCard>
-
-              <PixelCard>
-                <template #header>成员 ({{ community?.memberCount || 0 }})</template>
-                <div class="grid grid-cols-3 sm:grid-cols-4 gap-3">
+                <div class="flex items-center gap-1 shrink-0">
                   <button
-                    v-for="member in members.slice(0, 12)"
-                    :key="member.id"
+                    v-if="canWithdrawPost(post)"
                     type="button"
-                    class="flex flex-col items-center gap-1.5 p-2 rounded-xl hover:bg-input-bg transition-colors text-left min-w-0"
-                    @click="navigateTo(`/member/${member.id}`)"
+                    class="h-8 px-2.5 rounded-lg text-xs font-medium text-text-body hover:bg-muted transition-colors"
+                    @click.stop="handleWithdrawPost(post)"
                   >
-                    <div class="w-12 h-12 rounded-full overflow-hidden flex-shrink-0 ring-2 ring-border">
-                      <PixelAvatar
-                        v-if="member.avatar"
-                        :src="member.avatar"
-                        :seed="member.name || member.id"
-                        size="md"
-                        class="!w-12 !h-12"
-                      />
-                      <PixelAvatar
-                        v-else
-                        :seed="member.name || member.id"
-                        size="md"
-                        class="!w-12 !h-12"
-                      />
-                    </div>
-                    <span class="text-xs font-medium text-text-title truncate w-full text-center" :title="member.name || '未命名'">
-                      {{ member.name || '未命名' }}
-                    </span>
+                    撤回
+                  </button>
+                  <button
+                    v-if="canDeletePost(post)"
+                    type="button"
+                    class="h-8 px-2.5 rounded-lg text-xs font-medium text-destructive hover:bg-destructive-soft transition-colors"
+                    @click.stop="handleDeletePost(post)"
+                  >
+                    删除
                   </button>
                 </div>
-                <div v-if="members.length > 12" class="text-sm text-text-placeholder mt-2 text-center">
-                  还有 {{ members.length - 12 }} 位成员...
+              </div>
+
+              <!-- 帖子正文 -->
+              <div
+                class="mt-3"
+                @pointerdown="startLongPress('post', post.authorId)"
+                @pointerup="cancelLongPress"
+                @pointerleave="cancelLongPress"
+                @pointercancel="cancelLongPress"
+              >
+                <div class="text-sm text-text-title whitespace-pre-wrap leading-relaxed">
+                  <p :class="needsTextExpand(post.content) && !isTextExpanded(post.id) ? 'line-clamp-10' : ''">
+                    {{ post.content }}
+                  </p>
+                  <button
+                    v-if="needsTextExpand(post.content)"
+                    type="button"
+                    class="text-primary text-xs font-medium mt-1 hover:underline"
+                    @click.stop="toggleTextExpand(post.id)"
+                  >
+                    {{ isTextExpanded(post.id) ? '收起' : '展开' }}
+                  </button>
                 </div>
-              </PixelCard>
-            </div>
-          </div>
 
-          <!-- COMMUNITY TAB (社区圈) -->
-          <div v-else-if="activeTab === 'COMMUNITY'" class="space-y-6">
-            <div v-if="!communityStore.currentCommunityId && !userCommunity" class="text-center py-12 bg-card rounded-3xl shadow-soft p-6">
-              <p class="text-lg text-text-body mb-2">请先选择一个社区</p>
-              <p class="text-sm text-text-placeholder">点击顶部按钮切换社区频道</p>
-            </div>
+                <div v-if="post.images?.length" :class="getImageGridClass(post.images)">
+                  <img
+                    v-for="(url, i) in post.images"
+                    :key="i"
+                    :src="url"
+                    :class="getImageSizeClass(post.images)"
+                    alt=""
+                    @click.stop="openImagePreview(url, i, post.images)"
+                  />
+                </div>
 
-            <div v-else class="space-y-4">
-              <div class="flex items-center justify-between border-b-2 border-black pb-2">
-                <h3 class="font-bold text-sm uppercase">社区动态（帖子）</h3>
-                <PixelButton v-if="userStore.user" @click="navigateTo('/post/create')">发动态</PixelButton>
-              </div>
-              <p class="text-sm text-text-placeholder">长按帖子或评论可打赏</p>
-
-              <div v-if="postsLoading && posts.length === 0" class="text-center py-8 text-gray-500">
-                加载中...
-              </div>
-              <p v-else-if="postsError" class="text-red-600 text-sm py-4">{{ postsError }}</p>
-              <div v-else-if="posts.length === 0" class="text-center py-8 text-gray-500">
-                暂无动态，来发一条吧
-              </div>
-              <div v-else class="grid gap-4">
-                <PixelCard
-                  v-for="post in posts"
-                  :key="post.id"
-                >
-                  <template #header>
-                    <div class="flex justify-between items-center">
-                      <div class="flex items-center gap-2">
-                        <PixelAvatar
-                          v-if="post.author?.avatar"
-                          :src="post.author?.avatar"
-                          :seed="post.author?.name || post.authorId"
-                          size="sm"
-                        />
-                        <span class="text-sm font-medium">{{ post.author?.name || '用户' }}</span>
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <PixelButton
-                          v-if="canWithdrawPost(post)"
-                          size="sm"
-                          variant="secondary"
-                          @click.stop="handleWithdrawPost(post)"
-                        >
-                          撤回
-                        </PixelButton>
-                        <PixelButton
-                          v-if="canDeletePost(post)"
-                          size="sm"
-                          variant="danger"
-                          @click.stop="handleDeletePost(post)"
-                        >
-                          删除
-                        </PixelButton>
-                        <span class="text-xs text-gray-500">{{ formatTimeAgo(post.createdAt) }}</span>
-                      </div>
-                    </div>
-                  </template>
-                  <div
-                    class="cursor-default"
-                    @pointerdown="startLongPress('post', post.authorId)"
-                    @pointerup="cancelLongPress"
-                    @pointerleave="cancelLongPress"
-                    @pointercancel="cancelLongPress"
-                  >
-                  <div class="text-gray-800 whitespace-pre-wrap">
-                    <p
-                      :class="needsTextExpand(post.content) && !isTextExpanded(post.id) ? 'line-clamp-10' : ''"
-                    >
-                      {{ post.content }}
-                    </p>
-                    <button
-                      v-if="needsTextExpand(post.content)"
-                      type="button"
-                      class="text-primary text-sm mt-1 hover:underline"
-                      @click.stop="toggleTextExpand(post.id)"
-                    >
-                      {{ isTextExpanded(post.id) ? '收起' : '展开' }}
-                    </button>
-                  </div>
-                  <div v-if="post.images?.length" :class="['mt-2', getImageGridClass(post.images)]">
-                    <img
-                      v-for="(url, i) in post.images"
-                      :key="i"
-                      :src="url"
-                      :class="getImageSizeClass(post.images)"
-                      alt=""
-                      @click.stop="openImagePreview(url, i, post.images)"
-                    />
-                  </div>
-
-                  <!-- 朋友圈式：点赞名单 + 评论列表（在 footer 上方，自动加载并显示） -->
-                  <div v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0 || (postCommentsMap.get(post.id)?.length ?? 0) > 0" class="mt-3 px-3 py-2 bg-gray-100 rounded-lg text-sm space-y-1.5">
-                    <div v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0" class="text-gray-700">
-                      <span class="text-primary font-medium">赞 </span>
-                      {{ formatLikesNames(postLikesMap.get(post.id) ?? []) }}
-                    </div>
-                    <div
-                      v-for="c in (postCommentsMap.get(post.id) ?? [])"
-                      :key="c.id"
-                      class="text-gray-700 flex items-baseline gap-1 flex-wrap rounded px-1 -mx-1 hover:bg-gray-200/60 group/comment"
-                    >
-                      <div
-                        class="flex-1 min-w-0 flex items-baseline gap-1 flex-wrap cursor-pointer"
-                        @pointerdown="startLongPress('comment', c.authorId)"
-                        @pointerup="cancelLongPress"
-                        @pointerleave="cancelLongPress"
-                        @pointercancel="cancelLongPress"
-                        @click.stop="onCommentClick(post.id, c, $event)"
-                      >
-                        <span v-if="c.replyTo" class="text-gray-700">
-                          <span class="font-medium">{{ c.author?.name || '用户' }}</span>
-                          回复
-                          <span class="font-medium">{{ c.replyTo.name || '用户' }}</span>：
-                          {{ c.content }}
-                        </span>
-                        <span v-else class="text-gray-700">
-                          <span class="font-medium">{{ c.author?.name || '用户' }}</span>：{{ c.content }}
-                        </span>
-                      </div>
-                      <button
-                        v-if="canDeleteComment(c)"
-                        type="button"
-                        class="shrink-0 text-xs text-destructive opacity-70 hover:opacity-100 px-1"
-                        aria-label="删除评论"
-                        @click.stop="handleDeleteComment(post.id, c)"
-                      >
-                        删除
-                      </button>
-                    </div>
-                  </div>
-
-                  <!-- 评论输入（仅当前帖展示） -->
-                  <div v-if="commentInputPostId === post.id" class="mt-2 flex flex-col gap-1">
-                    <span v-if="replyTarget && replyTarget.postId === post.id" class="text-xs text-gray-500">
-                      回复 {{ replyTarget.userName || '用户' }}
-                    </span>
-                    <div class="flex gap-2">
-                      <input
-                        v-model="commentInputText"
-                        type="text"
-                        class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white text-gray-900 placeholder-gray-500"
-                        :placeholder="replyTarget?.postId === post.id ? '写回复...' : '写评论...'"
-                        @keydown.enter.prevent="submitComment(post.id)"
-                      />
-                      <button
-                        type="button"
-                        class="px-3 py-2 bg-primary text-white rounded-lg text-sm"
-                        @click="submitComment(post.id)"
-                      >
-                        发送
-                      </button>
-                    </div>
-                  </div>
-                  </div>
-
-                  <template #footer>
-                    <div class="flex items-center gap-3">
-                      <!-- 赞按钮 -->
-                      <button
-                        type="button"
-                        class="flex items-center gap-1.5 p-1.5 text-gray-500 hover:text-gray-700 rounded transition-colors"
-                        :class="post.isLiked ? 'text-red-500' : ''"
-                        aria-label="赞"
-                        @click.stop="handleLike(post)"
-                      >
-                        <svg class="w-5 h-5" :class="post.isLiked ? 'fill-current' : 'fill-none'" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                          <path v-if="post.isLiked" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                          <path v-else stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-                        </svg>
-                      </button>
-                      <!-- 评论按钮 -->
-                      <button
-                        type="button"
-                        class="p-1.5 text-gray-500 hover:text-gray-700 rounded transition-colors"
-                        aria-label="评论"
-                        @click.stop="onPopoverComment(post.id)"
-                      >
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
-                        </svg>
-                      </button>
-                    </div>
-                  </template>
-                </PixelCard>
-              </div>
-
-              <div v-if="postsHasMore && !postsLoading" class="flex justify-center pt-4">
-                <PixelButton size="sm" variant="secondary" @click="loadPosts()">
-                  加载更多
-                </PixelButton>
-              </div>
-
-              <!-- 图片预览层 -->
-              <Teleport to="body">
-                <Transition name="fade">
-                  <div
-                    v-if="previewImage"
-                    class="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
-                    @click="closeImagePreview"
-                  >
-                    <!-- 关闭按钮 -->
-                    <button
-                      type="button"
-                      class="absolute top-4 right-4 text-white hover:text-gray-300 z-10"
-                      @click.stop="closeImagePreview"
-                    >
-                      <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-                      </svg>
-                    </button>
-
-                    <!-- 上一张按钮 -->
-                    <button
-                      v-if="previewImage.allImages.length > 1"
-                      type="button"
-                      class="absolute left-4 top-1/2 -translate-y-1/2 text-white hover:text-gray-300 z-10"
-                      @click.stop="prevImage"
-                    >
-                      <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-                      </svg>
-                    </button>
-
-                    <!-- 下一张按钮 -->
-                    <button
-                      v-if="previewImage.allImages.length > 1"
-                      type="button"
-                      class="absolute right-4 top-1/2 -translate-y-1/2 text-white hover:text-gray-300 z-10"
-                      @click.stop="nextImage"
-                    >
-                      <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                      </svg>
-                    </button>
-
-                    <!-- 图片 -->
-                    <img
-                      :src="previewImage.url"
-                      class="max-w-full max-h-full object-contain"
-                      alt="预览"
-                      @click.stop
-                    />
-
-                    <!-- 图片索引提示 -->
-                    <div
-                      v-if="previewImage.allImages.length > 1"
-                      class="absolute bottom-4 left-1/2 -translate-x-1/2 text-white bg-black/50 px-3 py-1 rounded text-sm"
-                    >
-                      {{ previewImage.index + 1 }} / {{ previewImage.allImages.length }}
-                    </div>
-                  </div>
-                </Transition>
-              </Teleport>
-
-              <Teleport to="body">
+                <!-- 点赞名单与评论 -->
                 <div
-                  v-if="tipModalOpen"
-                  class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-                  @click.self="closeTipModal"
+                  v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0 || (postCommentsMap.get(post.id)?.length ?? 0) > 0"
+                  class="mt-3 px-3 py-2.5 bg-muted rounded-lg text-xs space-y-1.5"
                 >
+                  <div v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0" class="text-text-body">
+                    <span class="text-primary font-medium">赞 </span>
+                    {{ formatLikesNames(postLikesMap.get(post.id) ?? []) }}
+                  </div>
                   <div
-                    class="bg-card rounded-2xl shadow-soft border border-border p-6 w-full max-w-sm text-center"
-                    @click.stop
+                    v-for="c in (postCommentsMap.get(post.id) ?? [])"
+                    :key="c.id"
+                    class="text-text-body flex items-baseline gap-1 flex-wrap rounded px-1 -mx-1 hover:bg-card/70 group/comment"
                   >
-                    <p class="text-sm text-text-body mb-4">向作者打赏 1 NT（可在 Semi 中修改金额）</p>
-                    <button
-                      type="button"
-                      class="w-full px-6 py-3 rounded-xl bg-primary text-white font-medium"
-                      @click="confirmTip"
+                    <div
+                      class="flex-1 min-w-0 flex items-baseline gap-1 flex-wrap cursor-pointer"
+                      @pointerdown="startLongPress('comment', c.authorId)"
+                      @pointerup="cancelLongPress"
+                      @pointerleave="cancelLongPress"
+                      @pointercancel="cancelLongPress"
+                      @click.stop="onCommentClick(post.id, c, $event)"
                     >
-                      打赏
+                      <span v-if="c.replyTo" class="text-text-body">
+                        <span class="font-medium text-text-title">{{ c.author?.name || '用户' }}</span>
+                        回复
+                        <span class="font-medium text-text-title">{{ c.replyTo.name || '用户' }}</span>：
+                        {{ c.content }}
+                      </span>
+                      <span v-else class="text-text-body">
+                        <span class="font-medium text-text-title">{{ c.author?.name || '用户' }}</span>：{{ c.content }}
+                      </span>
+                    </div>
+                    <button
+                      v-if="canDeleteComment(c)"
+                      type="button"
+                      class="shrink-0 text-xs text-destructive opacity-70 hover:opacity-100 px-1"
+                      aria-label="删除评论"
+                      @click.stop="handleDeleteComment(post.id, c)"
+                    >
+                      删除
                     </button>
                   </div>
                 </div>
-              </Teleport>
-            </div>
-          </div>
 
+                <!-- 评论输入 -->
+                <div v-if="commentInputPostId === post.id" class="mt-3 flex flex-col gap-1.5">
+                  <span v-if="replyTarget && replyTarget.postId === post.id" class="text-xs text-text-placeholder">
+                    回复 {{ replyTarget.userName || '用户' }}
+                  </span>
+                  <div class="flex gap-2">
+                    <input
+                      v-model="commentInputText"
+                      type="text"
+                      class="flex-1 h-9 px-3 rounded-lg border border-border bg-muted text-sm text-text-title placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/15"
+                      :placeholder="replyTarget?.postId === post.id ? '写回复...' : '写评论...'"
+                      @keydown.enter.prevent="submitComment(post.id)"
+                    />
+                    <button
+                      type="button"
+                      class="h-9 px-3.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-hover transition-colors shrink-0"
+                      @click="submitComment(post.id)"
+                    >
+                      发送
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 互动栏 -->
+              <div class="mt-3 pt-3 border-t border-border flex items-center justify-between gap-3">
+                <div class="flex items-center gap-1">
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg transition-colors"
+                    :class="post.isLiked ? 'text-destructive bg-destructive-soft' : 'text-text-body hover:bg-muted hover:text-text-title'"
+                    :aria-label="post.isLiked ? '取消赞' : '赞'"
+                    :aria-pressed="post.isLiked"
+                    @click.stop="handleLike(post)"
+                  >
+                    <Icon :name="post.isLiked ? 'heroicons:heart-solid' : 'heroicons:heart'" class="w-[18px] h-[18px]" />
+                    <span class="text-xs font-medium tabular-nums">{{ post.likesCount ?? 0 }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1.5 h-8 px-2 rounded-lg text-text-body hover:bg-muted hover:text-text-title transition-colors"
+                    aria-label="评论"
+                    @click.stop="onPopoverComment(post.id)"
+                  >
+                    <Icon name="heroicons:chat-bubble-oval-left" class="w-[18px] h-[18px]" />
+                    <span class="text-xs font-medium tabular-nums">{{ post.commentsCount ?? 0 }}</span>
+                  </button>
+                </div>
+                <span class="text-xs text-text-placeholder hidden sm:inline">长按帖子或评论可打赏</span>
+              </div>
+            </article>
+
+            <div v-if="postsHasMore && !postsLoading" class="flex justify-center pt-1 pb-2">
+              <PixelButton size="sm" variant="secondary" @click="loadPosts()">加载更多</PixelButton>
+            </div>
+            <div v-if="postsLoading && posts.length > 0" class="text-center py-3 text-xs text-text-placeholder">
+              加载中...
+            </div>
+          </template>
         </div>
 
+        <!-- 右侧 sticky 信息栏（桌面） -->
+        <aside class="hidden lg:block space-y-4 lg:sticky lg:top-[72px]" data-testid="community-sidebar">
+          <PixelCard v-if="sortedAnnouncements.length">
+            <template #header>
+              <span class="flex-1">公告</span>
+              <NuxtLink
+                v-if="isCommunityAdmin && community?.id"
+                :to="`/community/${community.id}/manage`"
+                class="text-xs text-primary font-medium hover:underline"
+              >
+                管理
+              </NuxtLink>
+            </template>
+            <ul class="space-y-3">
+              <li v-for="a in sortedAnnouncements.slice(0, 3)" :key="a.id" class="flex items-start gap-2">
+                <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                <div class="min-w-0 flex-1">
+                  <div class="text-sm font-medium text-text-title">
+                    {{ a.title }}
+                    <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
+                  </div>
+                  <p v-if="a.content" class="text-xs text-text-body mt-0.5 line-clamp-2">{{ a.content }}</p>
+                </div>
+              </li>
+            </ul>
+          </PixelCard>
+
+          <PixelCard>
+            <template #header>成员 ({{ community?.memberCount || 0 }})</template>
+            <div class="grid grid-cols-4 gap-2">
+              <button
+                v-for="member in members.slice(0, 12)"
+                :key="member.id"
+                type="button"
+                class="flex flex-col items-center gap-1 p-1.5 rounded-lg hover:bg-muted transition-colors min-w-0"
+                :title="member.name || '未命名'"
+                @click="navigateTo(`/member/${member.id}`)"
+              >
+                <PixelAvatar
+                  :src="member.avatar || ''"
+                  :seed="member.name || member.id"
+                  size="sm"
+                  class="!w-10 !h-10"
+                />
+                <span class="text-[11px] text-text-body truncate w-full text-center">{{ member.name || '未命名' }}</span>
+              </button>
+            </div>
+            <div v-if="members.length > 12" class="text-xs text-text-placeholder mt-2 text-center">
+              还有 {{ members.length - 12 }} 位成员
+            </div>
+          </PixelCard>
+
+          <PixelCard>
+            <template #header>
+              <span class="flex-1">关于社区</span>
+              <NuxtLink
+                v-if="isCommunityAdmin && community?.id"
+                :to="`/community/${community.id}/edit`"
+                class="text-xs text-primary font-medium hover:underline"
+              >
+                编辑
+              </NuxtLink>
+            </template>
+            <p class="text-sm text-text-body whitespace-pre-wrap line-clamp-4">{{ community?.markdownIntro || '暂无介绍' }}</p>
+            <NuxtLink
+              v-if="isCommunityAdmin && community?.id"
+              :to="`/community/${community.id}/settings`"
+              class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-text-body hover:text-text-title transition-colors"
+            >
+              <Icon name="heroicons:cog-6-tooth" class="w-4 h-4" />
+              社区设置
+            </NuxtLink>
+          </PixelCard>
+        </aside>
       </div>
     </div>
+
+    <!-- 图片预览层 -->
+    <Teleport to="body">
+      <Transition name="fade">
+        <div
+          v-if="previewImage"
+          class="fixed inset-0 z-50 bg-black/90 flex items-center justify-center"
+          @click="closeImagePreview"
+        >
+          <button
+            type="button"
+            class="absolute top-4 right-4 text-white hover:text-gray-300 z-10"
+            aria-label="关闭预览"
+            @click.stop="closeImagePreview"
+          >
+            <Icon name="heroicons:x-mark" class="w-8 h-8" />
+          </button>
+
+          <button
+            v-if="previewImage.allImages.length > 1"
+            type="button"
+            class="absolute left-4 top-1/2 -translate-y-1/2 text-white hover:text-gray-300 z-10"
+            aria-label="上一张"
+            @click.stop="prevImage"
+          >
+            <Icon name="heroicons:arrow-left" class="w-8 h-8" />
+          </button>
+
+          <button
+            v-if="previewImage.allImages.length > 1"
+            type="button"
+            class="absolute right-4 top-1/2 -translate-y-1/2 text-white hover:text-gray-300 z-10"
+            aria-label="下一张"
+            @click.stop="nextImage"
+          >
+            <Icon name="heroicons:arrow-right" class="w-8 h-8" />
+          </button>
+
+          <img
+            :src="previewImage.url"
+            class="max-w-full max-h-full object-contain"
+            alt="预览"
+            @click.stop
+          />
+
+          <div
+            v-if="previewImage.allImages.length > 1"
+            class="absolute bottom-4 left-1/2 -translate-x-1/2 text-white bg-black/50 px-3 py-1 rounded-lg text-sm"
+          >
+            {{ previewImage.index + 1 }} / {{ previewImage.allImages.length }}
+          </div>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <!-- 打赏确认 -->
+    <Teleport to="body">
+      <div
+        v-if="tipModalOpen"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(26,29,46,0.4)] p-4"
+        @click.self="closeTipModal"
+      >
+        <div class="bg-card rounded-2xl shadow-soft-lg border border-border p-6 w-full max-w-sm" @click.stop>
+          <h3 class="text-base font-semibold text-text-title mb-1">打赏作者</h3>
+          <p class="text-sm text-text-body mb-5">向作者打赏 1 NT（可在 Semi 中修改金额）</p>
+          <div class="flex items-center justify-end gap-2">
+            <PixelButton variant="secondary" size="sm" @click="closeTipModal">取消</PixelButton>
+            <PixelButton size="sm" @click="confirmTip">打赏</PixelButton>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -423,9 +584,13 @@ import { useCommunityStore } from '~/stores/community'
 import PixelCard from '~/components/pixel/PixelCard.vue'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
 import PixelButton from '~/components/pixel/PixelButton.vue'
+import UiPageHeader from '~/components/ui/UiPageHeader.vue'
+import UiBadge from '~/components/ui/UiBadge.vue'
+import UiEmptyState from '~/components/ui/UiEmptyState.vue'
+import UiSkeleton from '~/components/ui/UiSkeleton.vue'
 import { useApi } from '~/composables/useApi'
 import { useToast } from '~/composables/useToast'
-import { getCommunityById, getCommunityMembers, getCommunityAnnouncements, getCommunities, DEFAULT_COMMUNITY_UUID, getApiBaseUrl, openTipToSemi, type Community, type Announcement } from '~/utils/api'
+import { getCommunityById, getCommunityMembers, getCommunityAnnouncements, getCommunities, getApiBaseUrl, openTipToSemi, type Community, type Announcement } from '~/utils/api'
 import type { Post, Comment, Like } from '~/utils/api'
 
 // Use definePageMeta to ensure layout is applied
@@ -528,6 +693,9 @@ const tabs = [
 const community = ref<Community | null>(null)
 const members = ref<any[]>([])
 const announcements = ref<Announcement[]>([])
+const sortedAnnouncements = computed(() =>
+  [...announcements.value].sort((a, b) => Number(!!b.isPinned) - Number(!!a.isPinned))
+)
 const isCommunityAdmin = computed(() => {
   const r = community.value?.myRole
   return r === 'super_admin' || r === 'sub_admin'
@@ -571,18 +739,19 @@ async function loadPosts(reset = false) {
     posts.value = []
     return
   }
-  
+
   if (reset) {
     postsPage.value = 1
     posts.value = []
     postsHasMore.value = true
   }
+  const requestPage = reset ? 1 : postsPage.value + 1
   postsLoading.value = true
   postsError.value = ''
   try {
     const res = await api.getCommunityPosts({
       communityId: currentCommunityId,
-      page: postsPage.value,
+      page: requestPage,
       limit: postsLimit,
     })
     if (reset) {
@@ -593,7 +762,7 @@ async function loadPosts(reset = false) {
     postsTotal.value = res.total
     postsHasMore.value = res.hasMore
     postsPage.value = res.page
-    
+
     // 懒加载点赞和评论数据（只加载可见的帖子，提升初始加载速度）
     const newPosts = reset ? res.posts : res.posts
     // 使用 requestIdleCallback 或 setTimeout 延迟加载，优先显示内容
@@ -801,14 +970,14 @@ function isTextExpanded(postId: string): boolean {
 function getImageGridClass(images: string[]): string {
   const count = images.length
   if (count === 1) return 'grid grid-cols-1'
-  if (count <= 4) return 'grid grid-cols-2 gap-1'
-  return 'grid grid-cols-3 gap-1'
+  if (count <= 4) return 'grid grid-cols-2 gap-1.5'
+  return 'grid grid-cols-3 gap-1.5'
 }
 
 // 获取单张图片的样式类
 function getImageSizeClass(images: string[]): string {
   const count = images.length
-  if (count === 1) return 'w-full max-w-md h-auto rounded-lg cursor-pointer hover:opacity-90 transition-opacity'
+  if (count === 1) return 'w-full max-h-80 object-cover rounded-lg cursor-pointer hover:opacity-90 transition-opacity'
   return 'w-full aspect-square object-cover rounded-lg cursor-pointer hover:opacity-90 transition-opacity'
 }
 
@@ -861,7 +1030,7 @@ const formatTimeAgo = (dateString: string): string => {
   const diffMins = Math.floor(diffMs / 60000)
   const diffHours = Math.floor(diffMs / 3600000)
   const diffDays = Math.floor(diffMs / 86400000)
-  
+
   if (diffMins < 60) {
     return `${diffMins}分钟前`
   } else if (diffHours < 24) {
@@ -938,7 +1107,6 @@ watch(() => communityStore.currentCommunity, (newCommunity) => {
 
 // 监听 userCommunity 变化
 watch(() => userCommunity.value?.id, (newId) => {
-  console.log('userCommunity ID变化:', newId)
   if (activeTab.value === 'COMMUNITY' && newId) {
     loadPosts(true)
   }
@@ -996,21 +1164,21 @@ watch(
 onMounted(async () => {
   // 监听键盘事件（用于图片预览）
   window.addEventListener('keydown', handleKeydown)
-  
+
   // 确保用户信息已加载
   await userStore.getUser()
-  
+
   // 初始化社区 store
   await communityStore.initialize()
-  
+
   // 加载用户社区信息（这会确保 communityStore 有社区ID）
   await loadUserCommunity()
-  
+
   // 如果有当前社区，加载数据
   if (communityStore.currentCommunityId) {
     await loadCommunityData(communityStore.currentCommunityId)
   }
-  
+
   // 检查 query 参数，如果 tab=COMMUNITY 则切换到社区圈
   if (route.query.tab === 'COMMUNITY') {
     activeTab.value = 'COMMUNITY'
@@ -1036,7 +1204,7 @@ onUnmounted(() => {
 <style scoped>
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.3s;
+  transition: opacity 0.2s;
 }
 
 .fade-enter-from,

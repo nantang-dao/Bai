@@ -3,22 +3,29 @@
 @tailwind utilities;
 
 :root {
-  --primary: #00B3B3;
-  --accent: #2D8CFF;
-  --background: #F7F7F9;
-  --foreground: #1A1A1A;
+  --primary: #4F46E5;
+  --primary-hover: #4338CA;
+  --primary-soft: #EEF0FF;
+  --accent: #4F46E5;
+  --background: #F4F6FB;
+  --foreground: #1A1D2E;
   --card: #FFFFFF;
-  --input-bg: #F5F7FA;
-  --text-title: #1A1A1A;
-  --text-body: #666666;
-  --text-placeholder: #999999;
-  --border: #F0F0F0;
-  --muted: #F0F0F0;
-  --muted-foreground: #666666;
-  --destructive: #ef4444;
-  --success: #10b981;
-  --warning: #f59e0b;
-  --info: #3b82f6;
+  --input-bg: #F8F9FC;
+  --text-title: #1A1D2E;
+  --text-body: #5C6478;
+  --text-placeholder: #8B93A7;
+  --border: #E6E9F2;
+  --border-strong: #D5DAE8;
+  --muted: #F8F9FC;
+  --muted-foreground: #5C6478;
+  --destructive: #B91C1C;
+  --destructive-soft: #FDECEC;
+  --success: #047857;
+  --success-soft: #E7F6EF;
+  --warning: #B45309;
+  --warning-soft: #FFF4E5;
+  --info: #1D4ED8;
+  --info-soft: #E8F0FE;
 }
 
 /* 基础样式重置 */
@@ -33,19 +40,26 @@ html {
 body {
   background-color: var(--background);
   color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', sans-serif;
-  font-size: 16px;
+  font-family: 'Inter', 'PingFang SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-title);
-  line-height: 1.4;
+  line-height: 1.3;
 }
 
 h1 {
-  font-size: 1.5rem;
+  font-size: 1.25rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 /* 容器样式 */
@@ -62,15 +76,15 @@ h1 {
 }
 
 ::-webkit-scrollbar-track {
-  background: #F0F0F0;
+  background: var(--muted);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #ccc;
+  background: #C9CEDC;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b3b3b3;
+  background: #AEB6C8;
 }
