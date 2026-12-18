@@ -2,7 +2,7 @@
   <div class="min-h-screen bg-background py-8">
     <div class="container mx-auto px-6">
       <!-- 创建任务按钮 -->
-      <div v-if="isAuthenticated" class="mb-6 flex justify-end gap-2">
+      <div v-if="isAuthenticated && canPublishTask" class="mb-6 flex justify-end gap-2">
         <PixelButton
           variant="primary"
           @click="navigateTo('/tasks/create')"
@@ -251,6 +251,23 @@ const isAuthenticated = computed(() => {
   return !!userStore.user
 })
 
+// 社区发布权限：总管理员可收紧「谁可以发任务」
+const canPublishTask = ref(false)
+async function loadPublishPermission() {
+  const cid = communityStore.currentCommunityId
+  if (!cid) {
+    canPublishTask.value = false
+    return
+  }
+  try {
+    const perm = await getCommunityPublishPermissions(cid)
+    canPublishTask.value = perm.canPublishTask === true
+  } catch (_) {
+    // 接口异常时不阻断入口，后端仍会校验
+    canPublishTask.value = true
+  }
+}
+
 const navigateTo = (path: string) => {
   router.push(path)
 }
@@ -479,11 +496,13 @@ const formatDeadlineCountdown = (deadlineString: string): string => {
 onMounted(async () => {
   // 确保用户信息已加载
   await userStore.getUser()
+  loadPublishPermission()
   loadData()
 })
 
 // 监听路由变化，当从创建页面返回时重新加载
 watch(() => communityStore.currentCommunityId, () => {
+  loadPublishPermission()
   if (route.path === '/tasks') loadData()
 })
 watch(() => route.fullPath, () => {

@@ -2,9 +2,6 @@ import { Response } from 'express'
 import { supabase } from '../services/supabase'
 import { AuthRequest } from '../middleware/auth'
 import {
-  computeEventPaymentStatus,
-  sumActualPayments,
-  priceToExpectedWei,
   isTaskPendingTransfer,
   type MyPaymentsPendingResponse,
   type PendingPaymentItem,
@@ -54,19 +51,13 @@ async function fetchPublisherPendingTasks(userId: string): Promise<PendingPaymen
 }
 
 async function fetchParticipantPendingEvents(userId: string): Promise<PendingPaymentItem[]> {
-  const { data: userRow } = await supabase
-    .from('users')
-    .select('evm_chain_address')
-    .eq('id', userId)
-    .maybeSingle()
-
-  const walletLower = userRow?.evm_chain_address?.toLowerCase() || ''
-
+  // P6 起付款态来自链上对账（participations.payment_status），不再按钱包累加推算
   const { data: participations, error: pErr } = await supabase
     .from('community_event_participations')
-    .select('id, occurrence_id, option_id, created_at')
+    .select('id, occurrence_id, option_id, created_at, payment_status')
     .eq('user_id', userId)
     .eq('status', 'registered')
+    .eq('payment_status', 'unpaid')
 
   if (pErr) throw pErr
   if (!participations?.length) return []
@@ -97,24 +88,8 @@ async function fetchParticipantPendingEvents(userId: string): Promise<PendingPay
     .in('event_id', eventIds)
 
   const optionPriceMap = new Map<string, number>()
-  const eventHasPaid = new Set<string>()
   for (const opt of options || []) {
-    const price = Number((opt as any).price) || 0
-    optionPriceMap.set((opt as any).id, price)
-    if (price > 0) eventHasPaid.add((opt as any).event_id)
-  }
-
-  const { data: eventTxs } = await supabase
-    .from('transactions')
-    .select('event_id, sender_address, actual_amount, amount, expected_amount')
-    .in('event_id', eventIds)
-
-  const txsByEvent = new Map<string, any[]>()
-  for (const tx of eventTxs || []) {
-    const eid = (tx as any).event_id
-    if (!eid) continue
-    if (!txsByEvent.has(eid)) txsByEvent.set(eid, [])
-    txsByEvent.get(eid)!.push(tx)
+    optionPriceMap.set((opt as any).id, Number((opt as any).price) || 0)
   }
 
   const seenEventIds = new Set<string>()
@@ -122,7 +97,7 @@ async function fetchParticipantPendingEvents(userId: string): Promise<PendingPay
 
   for (const p of participations as any[]) {
     const eventId = occToEvent.get(p.occurrence_id)
-    if (!eventId || !eventHasPaid.has(eventId)) continue
+    if (!eventId) continue
     if (seenEventIds.has(eventId)) continue
 
     const ev = eventMap.get(eventId)
@@ -137,20 +112,13 @@ async function fetchParticipantPendingEvents(userId: string): Promise<PendingPay
     }
     if (!expectedPrice || expectedPrice <= 0) continue
 
-    const expectedWei = priceToExpectedWei(expectedPrice)
-    const eventTxList = txsByEvent.get(eventId) || []
-    const actualWei = walletLower ? sumActualPayments(eventTxList, walletLower) : 0n
-    const payStatus = computeEventPaymentStatus(expectedWei, actualWei)
-
-    if (payStatus === 'paid') continue
-
     seenEventIds.add(eventId)
     items.push({
       type: 'event_registration',
       id: p.id,
       title: ev.title,
       amount: String(expectedPrice),
-      status: payStatus === 'partial' ? 'partial' : 'pending',
+      status: 'pending',
       sourceUrl: `/community/${ev.community_id}/events/${eventId}`,
       communityId: ev.community_id,
       sortAt: p.created_at || new Date().toISOString(),

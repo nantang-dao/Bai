@@ -3,6 +3,8 @@ import { supabase } from '../services/supabase'
 import { AuthRequest } from '../middleware/auth'
 import { getMemberRole } from '../middleware/communityAdmin'
 import { ensureDefaultCalendarTags } from '../services/calendarTagsSeed'
+import { addBillItem, getOrCreateCurrentBill, loadCommunityTokenSettings } from '../services/billing/bills'
+import { parseUnits } from '../services/billing/semiLink'
 
 function getOccRegistrationWindow(ev: any, occ: any): { start: number; end: number } {
     if (occ.registration_start && occ.registration_end) {
@@ -393,7 +395,7 @@ export const getEvent = async (req: AuthRequest, res: Response) => {
         if (occIds.length) {
             const { data: p } = await supabase
                 .from('community_event_participations')
-                .select('id, occurrence_id, user_id, option_id, remark, status, created_at')
+                .select('id, occurrence_id, user_id, option_id, remark, status, created_at, payment_status, paid_at')
                 .in('occurrence_id', occIds)
                 .eq('status', 'registered')
             parts = p || []
@@ -422,6 +424,7 @@ export const getEvent = async (req: AuthRequest, res: Response) => {
                 optionTitle: op?.title || '',
                 remark: p.remark || '',
                 price: Number(op?.price || 0),
+                paymentStatus: p.payment_status || 'unpaid',
             }
         }
 
@@ -474,6 +477,8 @@ export const getEvent = async (req: AuthRequest, res: Response) => {
                 optionTitle: op?.title || '',
                 remark: p.remark || '',
                 createdAt: p.created_at,
+                paymentStatus: p.payment_status || 'unpaid',
+                paidAt: p.paid_at || null,
             }
         })
 
@@ -562,7 +567,10 @@ export const createEvent = async (req: AuthRequest, res: Response) => {
             price: Math.max(0, Number(o.price) || 0),
             sort_order: i,
         }))
-        const { error: e2 } = await supabase.from('community_event_options').insert(optRows)
+        const { data: insertedOpts, error: e2 } = await supabase
+            .from('community_event_options')
+            .insert(optRows)
+            .select('id, title, price')
         if (e2) throw e2
 
         const occRows = occList.map((o: any, i: number) => ({
@@ -573,8 +581,30 @@ export const createEvent = async (req: AuthRequest, res: Response) => {
             registration_start: o.registrationStart || null,
             registration_end: o.registrationEnd || null,
         }))
-        const { error: e3 } = await supabase.from('community_event_occurrences').insert(occRows)
+        const { data: insertedOccs, error: e3 } = await supabase
+            .from('community_event_occurrences')
+            .insert(occRows)
+            .select('id')
         if (e3) throw e3
+
+        // 场次 × 子选项 展开为票种（PRD §7.4）：账单域按票种计价与占名额
+        const opts = insertedOpts ?? []
+        const occs = insertedOccs ?? []
+        if (opts.length && occs.length) {
+            const token = await loadCommunityTokenSettings(communityId)
+            const decimals = token?.decimals ?? 18
+            const ticketRows = occs.flatMap((occ: any) =>
+                opts.map((opt: any) => ({
+                    occurrence_id: occ.id,
+                    name: String(opt.title ?? ''),
+                    price: parseUnits(String(Number(opt.price) || 0), decimals).toString(),
+                    stock: null,
+                    source_option_id: opt.id,
+                }))
+            )
+            const { error: e4 } = await supabase.from('event_ticket_types').insert(ticketRows)
+            if (e4) throw e4
+        }
 
         const bundle = await loadEventBundle(eventId)
         res.status(201).json({ event: bundle ? await formatEventListItem(bundle, req.user!.id) : null })
@@ -755,29 +785,67 @@ export const registerEvent = async (req: AuthRequest, res: Response) => {
 
         const { data: existing } = await supabase
             .from('community_event_participations')
-            .select('id')
+            .select('id, payment_status')
             .eq('occurrence_id', occurrenceId)
             .eq('user_id', userId)
             .eq('status', 'registered')
             .maybeSingle()
-        if (existing) return res.status(400).json({ result: 'error', message: '该期次已报名' })
-
-        const { error } = await supabase.from('community_event_participations').insert({
-            occurrence_id: occurrenceId,
-            user_id: userId,
-            option_id: useOptId || null,
-            remark: remark != null ? String(remark).slice(0, 500) : '',
-            status: 'registered',
-        })
-        if (error) throw error
+        if (existing && existing.payment_status === 'paid')
+            return res.status(400).json({ result: 'error', message: '该期次已报名' })
 
         const price = Number(opt?.price ?? 0)
-        const paymentAddr = String((bundle.ev as any).payment_address ?? '').trim()
+
+        // 付费报名：报名 + 加入购物车（P6 起不再直付收款地址，统一走账单对账）
+        let billId: string | null = null
+        if (price > 0) {
+            const { data: ticket } = await supabase
+                .from('event_ticket_types')
+                .select('id')
+                .eq('occurrence_id', occurrenceId)
+                .eq('source_option_id', useOptId)
+                .maybeSingle()
+
+            let variantId = ticket?.id ? String(ticket.id) : ''
+            if (!variantId) {
+                const { data: fallback } = await supabase
+                    .from('event_ticket_types')
+                    .select('id')
+                    .eq('occurrence_id', occurrenceId)
+                    .order('created_at', { ascending: true })
+                    .limit(1)
+                    .maybeSingle()
+                variantId = fallback?.id ? String(fallback.id) : ''
+            }
+            if (!variantId) return res.status(400).json({ result: 'error', message: '该场次未配置票种，无法结算' })
+
+            const bill = await getOrCreateCurrentBill(communityId, userId)
+            await addBillItem(bill.id, userId, {
+                itemType: 'event_registration',
+                refId: occurrenceId,
+                variantId,
+            })
+            billId = bill.id
+        }
+
+        const nowIso = new Date().toISOString()
+        const { error } = await supabase.from('community_event_participations').upsert(
+            {
+                occurrence_id: occurrenceId,
+                user_id: userId,
+                option_id: useOptId || null,
+                remark: remark != null ? String(remark).slice(0, 500) : '',
+                status: 'registered',
+                payment_status: price > 0 ? 'unpaid' : 'paid',
+                paid_at: price > 0 ? null : nowIso,
+            },
+            { onConflict: 'occurrence_id,user_id' }
+        )
+        if (error) throw error
 
         res.status(201).json({
             ok: true,
             price,
-            paymentAddress: paymentAddr,
+            billId,
             optionTitle: opt?.title || '',
         })
     } catch (e: any) {

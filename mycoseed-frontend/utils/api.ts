@@ -1616,6 +1616,7 @@ export interface Community {
   avatarUrl?: string | null      // 社区头像 URL
   backgroundImages?: string[]    // 背景图 URL 数组，最多 3 张
   myRole?: 'member' | 'sub_admin' | 'super_admin'  // 当前用户在该社区的角色（仅 getById 返回）
+  billingEnabled?: boolean       // 是否开启账单/收银台系统
 }
 
 /**
@@ -2450,6 +2451,7 @@ export const getCommunityById = async (
     totalPoints: c.totalPoints ?? 0,
     pointName: c.pointName || '积分',
     pointsMode: c.pointsMode === 'chain' ? 'chain' : 'db',
+    billingEnabled: c.billingEnabled === true,
     myPoints: typeof c.myPoints === 'number' ? c.myPoints : Number(c.myPoints || 0) || 0,
     markdownIntro: c.markdownIntro,
     slug: c.slug,
@@ -2494,6 +2496,59 @@ export const getCommunityMembers = async (
     id: m.userId,
     avatarSeed: m.avatar || m.name || m.userId,
   }))
+}
+
+/** 发布权限范围：admins=仅管理员；everyone=全体成员；custom=管理员+指定成员 */
+export type PublishScope = 'admins' | 'everyone' | 'custom'
+
+export interface CommunityPublishPermissions {
+  taskScope: PublishScope
+  eventScope: PublishScope
+  taskUserIds: string[]
+  eventUserIds: string[]
+  myRole?: 'member' | 'sub_admin' | 'super_admin'
+  canPublishTask?: boolean
+  canPublishEvent?: boolean
+}
+
+/** 读取社区发布权限（需为社区成员） */
+export const getCommunityPublishPermissions = async (
+  communityId: string,
+  baseUrl?: string
+): Promise<CommunityPublishPermissions> => {
+  const url = baseUrl ?? getApiBaseUrl()
+  const res = await fetch(`${url}/api/communities/${communityId}/publish-permissions`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || '获取发布权限失败')
+  return {
+    taskScope: data.taskScope === 'admins' || data.taskScope === 'custom' ? data.taskScope : 'everyone',
+    eventScope: data.eventScope === 'everyone' || data.eventScope === 'custom' ? data.eventScope : 'admins',
+    taskUserIds: Array.isArray(data.taskUserIds) ? data.taskUserIds : [],
+    eventUserIds: Array.isArray(data.eventUserIds) ? data.eventUserIds : [],
+    myRole: data.myRole,
+    canPublishTask: data.canPublishTask === true,
+    canPublishEvent: data.canPublishEvent === true,
+  }
+}
+
+/** 保存社区发布权限（仅总管理员） */
+export const updateCommunityPublishPermissions = async (
+  communityId: string,
+  payload: Pick<CommunityPublishPermissions, 'taskScope' | 'eventScope' | 'taskUserIds' | 'eventUserIds'>,
+  baseUrl?: string
+): Promise<CommunityPublishPermissions> => {
+  const url = baseUrl ?? getApiBaseUrl()
+  const res = await fetch(`${url}/api/communities/${communityId}/publish-permissions`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify(payload),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || '保存发布权限失败')
+  return data
 }
 
 /** 加入社区（公开直接加入，私有传 slug 后提交申请） */
@@ -3286,14 +3341,6 @@ export async function withdrawMarketplaceListing(communityId: string, listingId:
   await marketplaceFetch(baseUrl, communityId, `/listings/${listingId}/withdraw`, { method: 'POST' })
 }
 
-export async function lockMarketplaceListing(communityId: string, listingId: string, baseUrl: string): Promise<void> {
-  await marketplaceFetch(baseUrl, communityId, `/listings/${listingId}/lock`, { method: 'POST' })
-}
-
-export async function confirmMarketplaceSold(communityId: string, listingId: string, baseUrl: string): Promise<void> {
-  await marketplaceFetch(baseUrl, communityId, `/listings/${listingId}/confirm-sold`, { method: 'POST' })
-}
-
 export async function cancelMarketplaceLock(communityId: string, listingId: string, baseUrl: string): Promise<void> {
   await marketplaceFetch(baseUrl, communityId, `/listings/${listingId}/cancel-lock`, { method: 'POST' })
 }
@@ -3526,8 +3573,14 @@ export async function getCommunityEvent(
     optionTitle: string
     remark: string
     createdAt: string
+    /** P6：付款态由链上对账写入 */
+    paymentStatus: 'unpaid' | 'paid' | 'refunded'
+    paidAt: string | null
   }>
-  matrixUsers: Array<{ user: any; cells: Record<string, { optionTitle: string; remark: string }> }>
+  matrixUsers: Array<{
+    user: any
+    cells: Record<string, { optionTitle: string; remark: string; price: number; paymentStatus: 'unpaid' | 'paid' | 'refunded' }>
+  }>
   currentOccurrenceId: string | null
   registrationOpen: boolean
 }> {
@@ -3570,7 +3623,7 @@ export async function registerCommunityEvent(
   eventId: string,
   body: { occurrenceId: string; optionId?: string; remark?: string },
   baseUrl: string
-): Promise<{ ok: boolean; price: number; paymentAddress: string; optionTitle: string }> {
+): Promise<{ ok: boolean; price: number; billId: string | null; optionTitle: string }> {
   return communityEventsFetch(baseUrl, communityId, `/events/${eventId}/register`, {
     method: 'POST',
     body: JSON.stringify(body)
@@ -3629,4 +3682,480 @@ export async function getTaskCalendarCards(
     throw new Error((err as { error?: string }).error || res.statusText)
   }
   return res.json()
+}
+
+// ==================== 账单系统 API（PRD §12、§15） ====================
+//
+// 单位约定：所有金额均为「代币最小单位整数字符串」，展示时用 weiToToken(amount, decimals)。
+// 带 _text 后缀的字段已是字符串，直接使用。
+
+export type BillStatus = 'open' | 'checkout' | 'cancelled' | 'refunded'
+export type BillItemType = 'marketplace_listing' | 'event_registration' | 'task_escrow'
+export type BillItemStatus = 'active' | 'checked_out' | 'cancelled'
+export type BillItemValidity =
+  | 'valid'
+  | 'invalid_sold'
+  | 'invalid_expired'
+  | 'invalid_removed'
+  | 'invalid_price_changed'
+  | 'unavailable'
+export type FulfillmentStatus = 'pending_shipment' | 'shipped' | 'completed'
+export type PaymentOrderStatus =
+  | 'created'
+  | 'awaiting'
+  | 'confirming'
+  | 'partially_confirmed'
+  | 'confirmed'
+  | 'cancelled'
+  | 'expired'
+  | 'refunded'
+  | 'reorged'
+export type PaymentScope = 'marketplace' | 'event' | 'task'
+export type PaymentBearer = 'payee_bears' | 'payer_gross_up'
+/** payment_splits.role（PRD §9，P0 冻结）：费用只走 fee_accruals，不单独上链 */
+export type PaymentSplitRole = 'escrow_in' | 'payout' | 'refund'
+
+export interface FeeSnapshot {
+  scope: PaymentScope
+  bearer: PaymentBearer
+  platform_rate_bps: number
+  community_rate_bps: number
+  platform_payout_address: string
+  community_payout_address: string
+  gross_amount: string
+  net_amount: string
+  platform_fee: string
+  community_fee: string
+  payee_amount: string
+  captured_at: string
+}
+
+export interface BillRow {
+  id: string
+  community_id: string
+  buyer_id: string
+  payment_mode_snapshot: 'direct' | 'escrow_split'
+  chain_id: number
+  token_address: string
+  decimals: number
+  status: BillStatus
+  total_amount: string | number
+  /** 精确总额（后端 ::text 别名，优先使用） */
+  total_amount_text?: string
+  currency: string
+  expires_at: string | null
+  created_at: string
+}
+
+export interface BillItemRow {
+  id: string
+  item_type: BillItemType
+  ref_id: string
+  variant_id: string | null
+  title_snapshot: string
+  unit_price_text: string
+  quantity: number
+  amount_text: string
+  validity: BillItemValidity
+  status: BillItemStatus
+  fulfillment_status: FulfillmentStatus | null
+  seller_id: string | null
+  payment_order_id: string | null
+  snapshot: Record<string, unknown> | null
+  created_at: string
+}
+
+export interface PaymentOrderRow {
+  id: string
+  bill_id: string
+  buyer_id: string
+  payee_user_id: string | null
+  payee_address: string
+  scope: PaymentScope
+  bearer: PaymentBearer
+  chain_id: number
+  token_address: string
+  decimals: number
+  amount_text: string
+  fee_snapshot: FeeSnapshot | null
+  status: PaymentOrderStatus
+  expires_at: string | null
+  created_at: string
+}
+
+export interface PaymentSplitRow {
+  id: string
+  payment_order_id: string
+  role: PaymentSplitRole
+  to_address: string
+  amount_text: string
+  chain_id: number
+  token_address: string
+  decimals: number
+  status: string
+  tx_hash: string | null
+  sender_address: string | null
+  is_payer_match: boolean | null
+  confirmations: number | null
+  paid_text: string | null
+  remaining_text: string | null
+  confirmed_at: string | null
+}
+
+export interface BillDetail {
+  bill: BillRow
+  items: BillItemRow[]
+  orders: PaymentOrderRow[]
+  splits: PaymentSplitRow[]
+}
+
+export interface BillingInvalidItem {
+  itemId: string
+  title?: string
+  validity: BillItemValidity
+  reason?: string
+}
+
+export interface BillingPaymentLink {
+  splitId: string
+  url: string
+  state: string
+  /** 十进制代币单位字符串（展示核对用） */
+  amountDisplay: string
+}
+
+export interface CheckoutOrderSplit {
+  id: string
+  role: PaymentSplitRole
+  toAddress: string
+  amount: string
+}
+
+export interface CheckoutOrder {
+  orderId: string
+  scope: PaymentScope
+  bearer: PaymentBearer
+  payeeUserId: string | null
+  payeeAddress: string
+  chainId: number
+  tokenAddress: string
+  decimals: number
+  amount: string
+  feeSnapshot: FeeSnapshot | null
+  itemIds: string[]
+  splits: CheckoutOrderSplit[]
+  reused: boolean
+  paymentLinks: BillingPaymentLink[]
+}
+
+export interface CheckoutResult {
+  ok: true
+  billId: string
+  immediate: boolean
+  expiresAt: string
+  orders: CheckoutOrder[]
+  invalidItems: BillingInvalidItem[]
+}
+
+export interface RefundRequestResult {
+  ok: boolean
+  reason?: string
+  refunds: Array<{ id: string; orderId: string; amount: string }>
+}
+
+/** 账单 API 错误：携带 code / invalidItems，便于结算失败时逐项提示（PRD §12.1） */
+export class BillingApiError extends Error {
+  status: number
+  code?: string
+  invalidItems?: BillingInvalidItem[]
+
+  constructor(message: string, status: number, code?: string, invalidItems?: BillingInvalidItem[]) {
+    super(message)
+    this.name = 'BillingApiError'
+    this.status = status
+    this.code = code
+    this.invalidItems = invalidItems
+  }
+}
+
+async function billingFetch<T>(baseUrl: string, path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${baseUrl}/api${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders(), ...(options.headers || {}) }
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const d = data as {
+      error?: string
+      message?: string
+      code?: string
+      invalidItems?: BillingInvalidItem[]
+    }
+    throw new BillingApiError(
+      d.error || d.message || `请求失败 ${res.status}`,
+      res.status,
+      d.code,
+      d.invalidItems
+    )
+  }
+  return data as T
+}
+
+/** 当前社区购物车账单（不存在则创建） */
+export async function getCurrentBill(communityId: string, baseUrl: string): Promise<BillDetail> {
+  return billingFetch(baseUrl, `/bills/current?communityId=${encodeURIComponent(communityId)}`)
+}
+
+export async function listMyBills(
+  params: { communityId?: string; limit?: number; offset?: number } | undefined,
+  baseUrl: string
+): Promise<{ bills: BillRow[] }> {
+  const p = params ?? {}
+  const sp = new URLSearchParams()
+  if (p.communityId) sp.set('communityId', p.communityId)
+  if (p.limit != null) sp.set('limit', String(p.limit))
+  if (p.offset != null) sp.set('offset', String(p.offset))
+  const q = sp.toString()
+  return billingFetch(baseUrl, `/bills${q ? `?${q}` : ''}`)
+}
+
+export async function getBillDetail(billId: string, baseUrl: string): Promise<BillDetail> {
+  return billingFetch(baseUrl, `/bills/${billId}`)
+}
+
+export async function addBillItem(
+  billId: string,
+  body: { itemType: BillItemType; refId: string; variantId?: string; quantity?: number },
+  baseUrl: string
+): Promise<{ itemId: string; total: string }> {
+  return billingFetch(baseUrl, `/bills/${billId}/items`, {
+    method: 'POST',
+    body: JSON.stringify(body)
+  })
+}
+
+export async function removeBillItem(
+  billId: string,
+  itemId: string,
+  baseUrl: string
+): Promise<{ ok: boolean; total: string }> {
+  return billingFetch(baseUrl, `/bills/${billId}/items/${itemId}`, { method: 'DELETE' })
+}
+
+/** 商城履约：pending_shipment → shipped → completed（PRD §12.8） */
+export async function setBillItemFulfillment(
+  billId: string,
+  itemId: string,
+  status: FulfillmentStatus,
+  baseUrl: string
+): Promise<{ ok: boolean; status?: FulfillmentStatus; reason?: string }> {
+  return billingFetch(baseUrl, `/bills/${billId}/items/${itemId}/fulfillment`, {
+    method: 'POST',
+    body: JSON.stringify({ status })
+  })
+}
+
+/** 结算：生成支付单与 SEMI 固定金额付款链接（PRD §12.2） */
+export async function checkoutBill(
+  billId: string,
+  body: { direct?: boolean },
+  baseUrl: string,
+  idempotencyKey?: string
+): Promise<CheckoutResult> {
+  const headers: Record<string, string> = {}
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
+  return billingFetch(baseUrl, `/bills/${billId}/checkout`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body)
+  })
+}
+
+/** 挂回购物车：释放预占、账单回 open（PRD §12.3） */
+export async function holdBill(billId: string, baseUrl: string): Promise<BillDetail & { ok: boolean }> {
+  return billingFetch(baseUrl, `/bills/${billId}/hold`, { method: 'POST' })
+}
+
+export async function cancelBill(billId: string, baseUrl: string): Promise<{ ok: boolean }> {
+  return billingFetch(baseUrl, `/bills/${billId}/cancel`, { method: 'POST' })
+}
+
+/** 发起退款申请（仅已确认支付单；PRD §12.7） */
+export async function requestBillRefund(
+  billId: string,
+  body: { orderId?: string; reason?: string; evidence?: Record<string, unknown> },
+  baseUrl: string,
+  idempotencyKey?: string
+): Promise<RefundRequestResult> {
+  const headers: Record<string, string> = {}
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
+  return billingFetch(baseUrl, `/bills/${billId}/refund-request`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body)
+  })
+}
+
+export async function getPaymentOrder(
+  orderId: string,
+  baseUrl: string
+): Promise<{ order: PaymentOrderRow; splits: PaymentSplitRow[]; items: BillItemRow[] }> {
+  return billingFetch(baseUrl, `/payment-orders/${orderId}`)
+}
+
+/** 链上验证（轮询用，3–5s；429 = 限流） */
+export async function verifyPaymentOrder(
+  orderId: string,
+  body: { txHash?: string } | undefined,
+  baseUrl: string
+): Promise<{
+  order: PaymentOrderRow
+  results: Array<{ splitId: string; status: string; changed: boolean; reason?: string }>
+}> {
+  return billingFetch(baseUrl, `/payment-orders/${orderId}/verify`, {
+    method: 'POST',
+    body: JSON.stringify(body ?? {})
+  })
+}
+
+/** 继续付款：重新生成待付 split 的固定金额链接（PRD §12.4） */
+export async function retryPaymentOrder(
+  orderId: string,
+  baseUrl: string
+): Promise<{ ok: boolean; orderId: string; paymentLinks: BillingPaymentLink[] }> {
+  return billingFetch(baseUrl, `/payment-orders/${orderId}/retry`, { method: 'POST' })
+}
+
+// -------------------- 社区抽成设置（仅社区总管理员，§12.6） --------------------
+
+export interface CommunityFeeSettings {
+  communityId: string
+  capBps: number
+  community: {
+    enabled: boolean
+    marketplace_rate_bps: number
+    event_rate_bps: number
+    task_rate_bps: number
+    payout_address: string
+    updated_at?: string
+  }
+  platform: {
+    marketplace_rate_bps: number
+    event_rate_bps: number
+    task_rate_bps: number
+    payout_address: string
+  }
+}
+
+export interface FeeRateChange {
+  id: string
+  scope: 'marketplace' | 'event' | 'task'
+  old_rate_bps: number
+  new_rate_bps: number
+  changed_by: string | null
+  created_at: string
+}
+
+export async function getCommunityFeeSettings(
+  communityId: string,
+  baseUrl: string
+): Promise<CommunityFeeSettings> {
+  return billingFetch(baseUrl, `/communities/${communityId}/fee-settings`)
+}
+
+export async function updateCommunityFeeSettings(
+  communityId: string,
+  body: {
+    enabled?: boolean
+    marketplaceRateBps?: number
+    eventRateBps?: number
+    taskRateBps?: number
+    payoutAddress?: string
+  },
+  baseUrl: string
+): Promise<{ ok: boolean; community: CommunityFeeSettings['community'] }> {
+  return billingFetch(baseUrl, `/communities/${communityId}/fee-settings`, {
+    method: 'PUT',
+    body: JSON.stringify(body)
+  })
+}
+
+export async function getCommunityFeeRateChanges(
+  communityId: string,
+  limit: number | undefined,
+  baseUrl: string
+): Promise<{ changes: FeeRateChange[] }> {
+  const q = limit != null ? `?limit=${limit}` : ''
+  return billingFetch(baseUrl, `/communities/${communityId}/fee-rate-changes${q}`)
+}
+
+export async function updateCommunityTokenSettings(
+  communityId: string,
+  body: { chainId: number; tokenAddress: string },
+  baseUrl: string
+): Promise<{ ok: boolean; tokenSettings: Record<string, unknown> }> {
+  return billingFetch(baseUrl, `/communities/${communityId}/token-settings`, {
+    method: 'PUT',
+    body: JSON.stringify(body)
+  })
+}
+
+// -------------------- 平台超管：代币白名单 / 异常队列（§12.9） --------------------
+
+export interface TokenWhitelistEntry {
+  chain_id: number
+  token_address: string
+  symbol: string
+  decimals: number
+  enabled: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface PaymentAnomaly {
+  id: string
+  entity_type: string
+  entity_id: string
+  reason: string
+  severity: string
+  detail: Record<string, unknown> | null
+  status: 'open' | 'resolved' | 'ignored'
+  resolved_by: string | null
+  resolved_at: string | null
+  resolution_note: string | null
+  created_at: string
+}
+
+export async function getTokenWhitelist(baseUrl: string): Promise<{ tokens: TokenWhitelistEntry[] }> {
+  return billingFetch(baseUrl, `/admin/token-whitelist`)
+}
+
+export async function updateTokenWhitelist(
+  body: { chainId: number; tokenAddress: string; symbol?: string; decimals: number; enabled?: boolean },
+  baseUrl: string
+): Promise<{ ok: boolean }> {
+  return billingFetch(baseUrl, `/admin/token-whitelist`, {
+    method: 'PUT',
+    body: JSON.stringify(body)
+  })
+}
+
+export async function listBillingAnomalies(
+  params: { status?: 'open' | 'resolved' | 'ignored'; limit?: number } | undefined,
+  baseUrl: string
+): Promise<{ anomalies: PaymentAnomaly[] }> {
+  const p = params ?? {}
+  const sp = new URLSearchParams()
+  if (p.status) sp.set('status', p.status)
+  if (p.limit != null) sp.set('limit', String(p.limit))
+  const q = sp.toString()
+  return billingFetch(baseUrl, `/admin/anomalies${q ? `?${q}` : ''}`)
+}
+
+/** 超管手动重验 split（写审计） */
+export async function reverifySplit(
+  splitId: string,
+  baseUrl: string
+): Promise<{ ok: boolean; result: { splitId?: string; status: string; changed?: boolean; reason?: string } }> {
+  return billingFetch(baseUrl, `/admin/splits/${splitId}/reverify`, { method: 'POST' })
 }

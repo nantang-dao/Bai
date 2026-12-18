@@ -165,13 +165,41 @@
         </NuxtLink>
         <NuxtLink
           v-if="isSuperAdmin"
+          :to="`/community/${communityStore.currentCommunityId}/permissions`"
+          class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
+        >
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">🔐</span>
+          <div class="flex-1 text-left">
+            <div class="font-medium text-text-title">社区发布权限管理</div>
+            <div class="text-sm text-text-placeholder">设置谁可以发任务、谁可以发活动</div>
+          </div>
+          <svg class="w-5 h-5 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </NuxtLink>
+        <NuxtLink
+          v-if="isSuperAdmin"
           :to="`/community/${communityStore.currentCommunityId}/settings`"
-          class="flex items-center gap-3 px-4 py-4 active:bg-input-bg transition-colors"
+          class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
         >
           <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">⚙️</span>
           <div class="flex-1 text-left">
             <div class="font-medium text-text-title">社区功能设置</div>
             <div class="text-sm text-text-placeholder">社区公开可见性，社区标签管理，社区功能包管理</div>
+          </div>
+          <svg class="w-5 h-5 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </NuxtLink>
+        <NuxtLink
+          v-if="isSuperAdmin && billingEnabled"
+          :to="`/community/${communityStore.currentCommunityId}/billing-settings`"
+          class="flex items-center gap-3 px-4 py-4 active:bg-input-bg transition-colors"
+        >
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">💰</span>
+          <div class="flex-1 text-left">
+            <div class="font-medium text-text-title">社区抽成设置</div>
+            <div class="text-sm text-text-placeholder">按类目设置服务费率（封顶 20%）</div>
           </div>
           <svg class="w-5 h-5 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -184,6 +212,34 @@
     <section class="px-4 mt-6">
       <h3 class="text-sm font-bold text-text-body mb-2">通用</h3>
       <div class="bg-card rounded-2xl shadow-soft overflow-hidden border border-border">
+        <NuxtLink
+          v-if="billingEnabled"
+          to="/bills"
+          class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
+        >
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">🧾</span>
+          <div class="flex-1 text-left">
+            <div class="font-medium text-text-title">账单中心</div>
+            <div class="text-sm text-text-placeholder">历史账单、付款进度、收据与退款</div>
+          </div>
+          <svg class="w-5 h-5 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </NuxtLink>
+        <NuxtLink
+          v-if="userStore.isSystemAdmin && billingEnabled"
+          to="/admin/billing-anomalies"
+          class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
+        >
+          <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">🚨</span>
+          <div class="flex-1 text-left">
+            <div class="font-medium text-text-title">账单异常与代币白名单</div>
+            <div class="text-sm text-text-placeholder">平台超管：异常队列、代币白名单</div>
+          </div>
+          <svg class="w-5 h-5 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </NuxtLink>
         <NuxtLink
           to="/settings/notifications"
           class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
@@ -486,6 +542,8 @@ const isCommunityAdmin = computed(() => {
   return r === 'super_admin' || r === 'sub_admin'
 })
 const isSuperAdmin = computed(() => communityStore.currentCommunity?.myRole === 'super_admin')
+// 账单/收银台开关：未开启时不展示账单相关入口（功能代码保留）
+const billingEnabled = computed(() => communityStore.currentCommunity?.billingEnabled === true)
 const toast = useToast()
 const {
   updateUserProfile,

@@ -3,7 +3,7 @@
     <header class="sticky top-0 z-40 bg-card border-b border-border px-3 py-3">
       <div class="max-w-3xl mx-auto flex items-center justify-between gap-2">
         <NuxtLink
-          v-if="isAdmin"
+          v-if="canCreateEvent"
           :to="`/community/${communityId}/events/create`"
           class="shrink-0 px-3 py-1.5 rounded-xl bg-primary text-white text-sm font-medium"
         >
@@ -370,6 +370,17 @@ const isAdmin = computed(() => {
   const r = communityStore.currentCommunity?.myRole
   return r === 'super_admin' || r === 'sub_admin'
 })
+
+// 社区发布权限：默认仅管理员可发活动，总管理员可放开
+const canCreateEvent = ref(false)
+async function loadCreatePermission() {
+  try {
+    const perm = await getCommunityPublishPermissions(communityId.value)
+    canCreateEvent.value = perm.canPublishEvent === true
+  } catch (_) {
+    canCreateEvent.value = isAdmin.value
+  }
+}
 
 const viewMode = ref<'list' | 'calendar'>('list')
 const calScale = ref<'month' | 'week' | 'day'>('month')
@@ -773,6 +784,7 @@ watch(viewMode, (v) => {
 
 onMounted(async () => {
   await communityStore.setCurrentCommunity(communityId.value)
+  await loadCreatePermission()
   try {
     tags.value = await api.listCalendarTags(communityId.value)
   } catch {
@@ -788,6 +800,7 @@ onUnmounted(() => {
 
 watch(communityId, async () => {
   tags.value = await api.listCalendarTags(communityId.value)
+  await loadCreatePermission()
   await load(true)
   if (viewMode.value === 'calendar') await loadCalendar()
 })

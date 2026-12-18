@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { authenticate } from '../middleware/auth'
-import { requireCommunityMember, requireSuperAdmin } from '../middleware/communityAdmin'
+import { requireCommunityMember, requireSuperAdmin, requireSystemAdmin } from '../middleware/communityAdmin'
 import * as m from '../controllers/marketplaceController'
 
 const router = Router()
@@ -16,8 +16,8 @@ router.post('/:communityId/listings', authenticate, requireCommunityMember, m.cr
 router.get('/:communityId/listings/:listingId', authenticate, requireCommunityMember, m.getListing)
 router.patch('/:communityId/listings/:listingId', authenticate, requireCommunityMember, m.updateListing)
 router.post('/:communityId/listings/:listingId/withdraw', authenticate, requireCommunityMember, m.withdrawListing)
-router.post('/:communityId/listings/:listingId/lock', authenticate, requireCommunityMember, m.lockListing)
-router.post('/:communityId/listings/:listingId/confirm-sold', authenticate, requireCommunityMember, m.confirmSold)
+// 购买走账单结算（PRD §12.1、§15），不再有「锁单」入口；cancel-lock 仅用于清理存量 locked 商品
+router.post('/:communityId/listings/:listingId/confirm-sold', authenticate, requireCommunityMember, requireSystemAdmin, m.confirmSold)
 router.post('/:communityId/listings/:listingId/cancel-lock', authenticate, requireCommunityMember, m.cancelLock)
 router.post('/:communityId/listings/:listingId/review', authenticate, requireCommunityMember, m.submitReview)
 

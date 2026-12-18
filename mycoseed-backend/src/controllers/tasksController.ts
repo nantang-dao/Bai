@@ -4,6 +4,7 @@ import { Task, CreateTaskParams, TaskStatus, TimelineStatus } from '../types/tas
 import { AuthRequest } from '../middleware/auth'
 import { ensureDefaultTaskTags } from '../services/taskTagsSeed'
 import { getMemberRole } from '../middleware/communityAdmin'
+import { checkPublishPermission } from '../services/publishPermissions'
 import { validateWithdrawSubmission } from '../services/withdrawSubmission'
 import {
   TASK_ROW_SELECT,
@@ -24,6 +25,7 @@ import {
   getCommunityPointsMode,
   resolveTaskPointsMode,
 } from '../services/pointLedger'
+import { addTaskEscrowToCart, releaseTaskEscrowForRow } from '../services/billing/escrow'
 
 // ==================== 类型定义 ====================
 
@@ -810,20 +812,20 @@ export const getTaskById = async (req: Request, res: Response) => {
             }
           }
 
-          // 获取所有任务行的接包者备注（receiver_remark）
+          // 获取所有任务行的接包者备注（receiver_remark）、凭证内容与驳回信息
           // 该字段在提交凭证时写入 task_proofs.receiver_remark，用于审核通过后跳转 semi 时带入上链
-          let receiverRemarksMap: Record<string, string> = {}
+          let proofsMap: Record<string, any> = {}
           if (taskIds.length > 0) {
             const { data: proofsData } = await supabase
               .from('task_proofs')
-              .select('task_id, receiver_remark')
+              .select('task_id, proof, receiver_remark, reject_reason, reject_option')
               .in('task_id', taskIds)
 
             if (proofsData) {
-              receiverRemarksMap = proofsData.reduce((acc, p: any) => {
-                if (p?.task_id) acc[p.task_id] = p.receiver_remark || ''
+              proofsMap = proofsData.reduce((acc, p: any) => {
+                if (p?.task_id) acc[p.task_id] = p
                 return acc
-              }, {} as Record<string, string>)
+              }, {} as Record<string, any>)
             }
           }
           
@@ -873,7 +875,11 @@ export const getTaskById = async (req: Request, res: Response) => {
               claimerId: t.claimer_id || undefined,
               claimedAt: claimedAt || '',
               submittedAt: submittedAt || undefined,
-              receiver_remark: receiverRemarksMap[t.id] || undefined,
+              receiver_remark: proofsMap[t.id]?.receiver_remark || undefined,
+              proof: proofsMap[t.id]?.proof || '',
+              rejectReason: proofsMap[t.id]?.reject_reason || undefined,
+              rejectOption: proofsMap[t.id]?.reject_option || undefined,
+              timeline: Array.isArray(timeline) ? timeline : [],
               status: t.status,
               participantIndex: t.participant_index || 1,
               transferredAt: formatLocalDateTime(t.transferred_at) || undefined
@@ -938,6 +944,17 @@ export const createTask = async (req: AuthRequest, res: Response) => {
       // 验证必填字段
       if (!params.title || !params.description || !params.reward || !params.startDate || !params.deadline) {
         return res.status(400).json({ error: '缺少必填字段' })
+      }
+
+      // 社区发布权限校验（默认所有人可发任务，可由总管理员收紧）
+      if (params.communityId) {
+        const { isMember, allowed } = await checkPublishPermission(params.communityId, userId, 'task')
+        if (!isMember) {
+          return res.status(403).json({ error: '请先加入该社区', code: 'NOT_COMMUNITY_MEMBER' })
+        }
+        if (!allowed) {
+          return res.status(403).json({ error: '你暂无发布任务的权限', code: 'PUBLISH_FORBIDDEN' })
+        }
       }
   
       // 验证时间顺序：报名开始时间 < 报名截止时间 < 提交截止时间
@@ -1136,6 +1153,28 @@ export const createTask = async (req: AuthRequest, res: Response) => {
       const firstTask = createdTasks?.[0]
       if (!firstTask) {
         throw new Error('创建任务失败：未创建任何任务行')
+      }
+
+      // 步骤3.5: 赏金托管（P7，PRD §5.4 / §14）
+      // 社区启用账单系统且为 escrow_split 时，把整池赏金加入发布者购物车，
+      // 由发布者在收银台入金合约（托管单元 = task_info.id）；未启用则保持旧流程。
+      if (params.communityId) {
+        try {
+          const { data: community } = await supabase
+            .from('communities')
+            .select('billing_enabled, payment_mode')
+            .eq('id', params.communityId)
+            .maybeSingle()
+          if (community?.billing_enabled && community?.payment_mode === 'escrow_split') {
+            const totalReward = taskRows.reduce(
+              (sum: number, row: { reward: string }) => sum + Number(row.reward || 0),
+              0
+            )
+            await addTaskEscrowToCart(params.communityId, userId, taskInfo.id, totalReward)
+          }
+        } catch (escrowError) {
+          console.error('[CREATE TASK] 赏金托管入车失败:', escrowError)
+        }
       }
   
       // 获取创建者信息
@@ -1892,6 +1931,17 @@ export const approveTask = async (req: AuthRequest, res: Response) =>
               '审核通过',
               comments?.trim()
             )
+        }
+
+        // 赏金托管（P7，PRD §5.4）：验收通过 → 合约放行该参与者净额。
+        // 未托管的任务（历史任务 / 社区未启用 escrow_split）自动跳过，不报错。
+        try {
+            const escrow = await releaseTaskEscrowForRow(id, user.id)
+            if (!escrow.ok && escrow.reason !== 'escrow_not_funded' && escrow.reason !== 'already_released') {
+                console.warn('[APPROVE TASK] 放款未发起:', escrow.reason)
+            }
+        } catch (escrowError) {
+            console.error('[APPROVE TASK] 放款发起异常:', escrowError)
         }
 
         // 写入通知：我领取的任务被审核通过（领取者收到）

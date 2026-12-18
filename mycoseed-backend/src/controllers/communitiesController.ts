@@ -2,6 +2,11 @@ import { Response } from 'express'
 import { supabase } from '../services/supabase'
 import { AuthRequest } from '../middleware/auth'
 import { getMemberRole } from '../middleware/communityAdmin'
+import {
+    getPublishPermissionConfig,
+    savePublishPermissionConfig,
+    canPublishWithConfig,
+} from '../services/publishPermissions'
 import { ensureDefaultMarketplaceTags } from '../services/marketplaceSeed'
 import { ensureDefaultCalendarTags } from '../services/calendarTagsSeed'
 import { getMyPoints } from '../services/pointLedger'
@@ -31,6 +36,9 @@ function toCommunity(row: any) {
         isPublic: row.is_public,
         pointName: row.point_name || '积分',
         pointsMode: row.points_mode === 'chain' ? 'chain' : 'db',
+        // 账单系统灰度开关：未开启时前端隐藏购物车/结算/账单等入口
+        billingEnabled: row.billing_enabled === true,
+        paymentMode: row.payment_mode === 'escrow_split' ? 'escrow_split' : 'direct',
         superAdminId: row.super_admin_id,
         avatarUrl: row.avatar_url || null,
         backgroundImages,
@@ -348,6 +356,62 @@ export const patchMember = async (req: AuthRequest, res: Response) => {
             return res.json({ result: 'ok' })
         }
         return res.status(400).json({ result: 'error', message: '无效操作' })
+    } catch (e: any) {
+        console.error(e)
+        res.status(500).json({ result: 'error', message: e.message || 'Internal server error' })
+    }
+}
+
+/** GET /api/communities/:id/publish-permissions — 读取「谁可以发任务/发活动」（社区成员可见） */
+export const getPublishPermissions = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = req.params.id
+        const myRole = await getMemberRole(id, req.user!.id)
+        if (!myRole) return res.status(403).json({ result: 'error', message: '请先加入该社区' })
+        const config = await getPublishPermissionConfig(id)
+        res.json({
+            ...config,
+            myRole,
+            canPublishTask: canPublishWithConfig(config, 'task', myRole, req.user!.id),
+            canPublishEvent: canPublishWithConfig(config, 'event', myRole, req.user!.id),
+        })
+    } catch (e: any) {
+        console.error(e)
+        res.status(500).json({ result: 'error', message: e.message || 'Internal server error' })
+    }
+}
+
+/** PUT /api/communities/:id/publish-permissions — 保存发布权限（仅总管理员） */
+export const updatePublishPermissions = async (req: AuthRequest, res: Response) => {
+    try {
+        const id = req.params.id
+        const myRole = await getMemberRole(id, req.user!.id)
+        if (myRole !== 'super_admin') return res.status(403).json({ result: 'error', message: '需要总管理员权限' })
+
+        const { taskScope, eventScope, taskUserIds, eventUserIds } = req.body || {}
+        // 指定人必须为本社区成员
+        const { data: members } = await supabase
+            .from('community_members')
+            .select('user_id')
+            .eq('community_id', id)
+        const memberIds = new Set((members || []).map((m: any) => m.user_id))
+        const filterIds = (ids: any): string[] =>
+            Array.isArray(ids)
+                ? [...new Set(ids.filter((x: any) => typeof x === 'string' && memberIds.has(x)))]
+                : []
+
+        const config = await savePublishPermissionConfig(id, {
+            taskScope,
+            eventScope,
+            taskUserIds: filterIds(taskUserIds),
+            eventUserIds: filterIds(eventUserIds),
+        })
+        res.json({
+            ...config,
+            myRole,
+            canPublishTask: canPublishWithConfig(config, 'task', myRole, req.user!.id),
+            canPublishEvent: canPublishWithConfig(config, 'event', myRole, req.user!.id),
+        })
     } catch (e: any) {
         console.error(e)
         res.status(500).json({ result: 'error', message: e.message || 'Internal server error' })

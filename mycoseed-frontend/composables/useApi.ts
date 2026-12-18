@@ -119,10 +119,6 @@ export const useApi = () => {
       api.updateMarketplaceListing(communityId, listingId, body, apiBaseUrl),
     withdrawMarketplaceListing: (communityId: string, listingId: string) =>
       api.withdrawMarketplaceListing(communityId, listingId, apiBaseUrl),
-    lockMarketplaceListing: (communityId: string, listingId: string) =>
-      api.lockMarketplaceListing(communityId, listingId, apiBaseUrl),
-    confirmMarketplaceSold: (communityId: string, listingId: string) =>
-      api.confirmMarketplaceSold(communityId, listingId, apiBaseUrl),
     cancelMarketplaceLock: (communityId: string, listingId: string) =>
       api.cancelMarketplaceLock(communityId, listingId, apiBaseUrl),
     submitMarketplaceReview: (communityId: string, listingId: string, body: { rating: number; content?: string }) =>
@@ -170,6 +166,49 @@ export const useApi = () => {
     getFinalReward: api.getFinalReward,
     updateUserProfile: (userId: string | number, profile: UserProfile) => api.updateUserProfile(userId, profile, apiBaseUrl),
     updateCommunityProfile: api.updateCommunityProfile,
+
+    // 账单系统（PRD §12、§15）
+    getCurrentBill: (communityId: string) => api.getCurrentBill(communityId, apiBaseUrl),
+    listMyBills: (params?: { communityId?: string; limit?: number; offset?: number }) =>
+      api.listMyBills(params, apiBaseUrl),
+    getBillDetail: (billId: string) => api.getBillDetail(billId, apiBaseUrl),
+    addBillItem: (billId: string, body: Parameters<typeof api.addBillItem>[1]) =>
+      api.addBillItem(billId, body, apiBaseUrl),
+    removeBillItem: (billId: string, itemId: string) => api.removeBillItem(billId, itemId, apiBaseUrl),
+    setBillItemFulfillment: (billId: string, itemId: string, status: api.FulfillmentStatus) =>
+      api.setBillItemFulfillment(billId, itemId, status, apiBaseUrl),
+    checkoutBill: (billId: string, body: { direct?: boolean }, idempotencyKey?: string) =>
+      api.checkoutBill(billId, body, apiBaseUrl, idempotencyKey),
+    holdBill: (billId: string) => api.holdBill(billId, apiBaseUrl),
+    cancelBill: (billId: string) => api.cancelBill(billId, apiBaseUrl),
+    requestBillRefund: (
+      billId: string,
+      body: { orderId?: string; reason?: string; evidence?: Record<string, unknown> },
+      idempotencyKey?: string
+    ) => api.requestBillRefund(billId, body, apiBaseUrl, idempotencyKey),
+    getPaymentOrder: (orderId: string) => api.getPaymentOrder(orderId, apiBaseUrl),
+    verifyPaymentOrder: (orderId: string, body?: { txHash?: string }) =>
+      api.verifyPaymentOrder(orderId, body, apiBaseUrl),
+    retryPaymentOrder: (orderId: string) => api.retryPaymentOrder(orderId, apiBaseUrl),
+
+    // 社区抽成设置（仅总管理员）
+    getCommunityFeeSettings: (communityId: string) => api.getCommunityFeeSettings(communityId, apiBaseUrl),
+    updateCommunityFeeSettings: (
+      communityId: string,
+      body: Parameters<typeof api.updateCommunityFeeSettings>[1]
+    ) => api.updateCommunityFeeSettings(communityId, body, apiBaseUrl),
+    getCommunityFeeRateChanges: (communityId: string, limit?: number) =>
+      api.getCommunityFeeRateChanges(communityId, limit, apiBaseUrl),
+    updateCommunityTokenSettings: (communityId: string, body: { chainId: number; tokenAddress: string }) =>
+      api.updateCommunityTokenSettings(communityId, body, apiBaseUrl),
+
+    // 平台超管：代币白名单 / 异常队列
+    getTokenWhitelist: () => api.getTokenWhitelist(apiBaseUrl),
+    updateTokenWhitelist: (body: Parameters<typeof api.updateTokenWhitelist>[0]) =>
+      api.updateTokenWhitelist(body, apiBaseUrl),
+    listBillingAnomalies: (params?: { status?: 'open' | 'resolved' | 'ignored'; limit?: number }) =>
+      api.listBillingAnomalies(params, apiBaseUrl),
+    reverifySplit: (splitId: string) => api.reverifySplit(splitId, apiBaseUrl),
   }
 }
 
