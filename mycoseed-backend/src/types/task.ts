@@ -54,6 +54,10 @@ export interface TaskInfo {
     communityId?: string | null  // 所属社区 UUID
     /** 任务级积分结算：覆盖社区默认；db=链下账本；chain=Semi */
     pointsMode?: 'db' | 'chain'
+    /** 积分模式：fixed=固定；range=不定积分区间 */
+    rewardMode?: 'fixed' | 'range'
+    rewardMin?: number | null
+    rewardMax?: number | null
     createdAt?: string
     updatedAt?: string
 }
@@ -110,6 +114,9 @@ export interface Task{
     assignedUserId?: string  // 指定参与人员ID（从 taskInfo 中获取）
     communityId?: string | null
     pointsMode?: 'db' | 'chain'
+    rewardMode?: 'fixed' | 'range'
+    rewardMin?: number | null
+    rewardMax?: number | null
     
     // 参与者列表（用于多人任务）
     participantsList?: Array<{
@@ -151,10 +158,14 @@ export interface CreateTaskParams{
     submissionInstructions?: string
     
     // 奖励相关（每个参与者）
+    /** fixed：每人固定积分；range：可传 max 作占位，也可用 rewardMax */
     reward: number
     currency?: 'ETH' | 'NT' | 'USDT' | 'USDC' | 'DAI' | 'PTS'
     /** 任务级积分结算：覆盖社区默认；db=链下账本；chain=Semi */
     pointsMode?: 'db' | 'chain'
+    rewardMode?: 'fixed' | 'range'
+    rewardMin?: number
+    rewardMax?: number
     
     // 权重分配（如果 rewardDistributionMode 是 'custom'）
     weights?: Array<{ participantIndex: number; weight: number }>

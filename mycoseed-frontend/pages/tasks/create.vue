@@ -133,15 +133,68 @@
             <!-- 移动端单列，桌面端双列 -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label class="block font-bold text-xs uppercase mb-2 text-text-title">每人积分 *</label>
-                <input 
-                  v-model="taskForm.reward" 
-                  type="number"
-                  step="1"
-                  min="1"
-                  placeholder="100"
-                  class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft  text-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-card transition-all"
-                />
+                <div class="mb-3 space-y-2" data-testid="reward-mode-picker">
+                  <label class="block font-bold text-xs uppercase text-text-title">积分设置 *</label>
+                  <div class="flex flex-col gap-2">
+                    <label class="flex items-center gap-2 text-sm text-text-title cursor-pointer">
+                      <input
+                        v-model="rewardMode"
+                        type="radio"
+                        value="fixed"
+                        class="accent-primary"
+                        data-testid="reward-mode-fixed"
+                      />
+                      <span>固定积分</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-sm text-text-title cursor-pointer">
+                      <input
+                        v-model="rewardMode"
+                        type="radio"
+                        value="range"
+                        class="accent-primary"
+                        data-testid="reward-mode-range"
+                      />
+                      <span>积分区间（审核发放时再定）</span>
+                    </label>
+                  </div>
+                </div>
+
+                <template v-if="rewardMode === 'fixed'">
+                  <label class="block font-bold text-xs uppercase mb-2 text-text-title">每人积分 *</label>
+                  <input 
+                    v-model="taskForm.reward" 
+                    type="number"
+                    step="1"
+                    min="1"
+                    placeholder="100"
+                    data-testid="reward-fixed-input"
+                    class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft  text-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-card transition-all"
+                  />
+                </template>
+                <template v-else>
+                  <label class="block font-bold text-xs uppercase mb-2 text-text-title">积分区间 *</label>
+                  <div class="flex items-center gap-2">
+                    <input
+                      v-model="taskForm.rewardMin"
+                      type="number"
+                      step="1"
+                      min="1"
+                      placeholder="下限"
+                      data-testid="reward-min-input"
+                      class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft text-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-card transition-all"
+                    />
+                    <span class="text-text-title/70">~</span>
+                    <input
+                      v-model="taskForm.rewardMax"
+                      type="number"
+                      step="1"
+                      min="2"
+                      placeholder="上限"
+                      data-testid="reward-max-input"
+                      class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft text-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:bg-card transition-all"
+                    />
+                  </div>
+                </template>
 
                 <div class="mt-3 space-y-2" data-testid="points-mode-picker">
                   <label class="block font-bold text-xs uppercase text-text-title">积分结算类型</label>
@@ -439,6 +492,7 @@ const userStore = useUserStore()
 const navigateTo = (path: string) => router.push(path)
 
 const pointsMode = ref<'db' | 'chain'>('db')
+const rewardMode = ref<'fixed' | 'range'>('fixed')
 const communityPointName = computed(
   () => communityStore.currentCommunity?.pointName || '积分'
 )
@@ -505,6 +559,8 @@ const taskForm = ref({
   title: '',
   objective: '',
   reward: '',
+  rewardMin: '',
+  rewardMax: '',
   startDate: '',
   deadline: '',
   submitDeadline: '',
@@ -572,11 +628,21 @@ const photoCountOptions = [
 
 
 // 计算属性
+const rewardFieldsValid = computed(() => {
+  if (rewardMode.value === 'range') {
+    const min = parseInt(String(taskForm.value.rewardMin), 10)
+    const max = parseInt(String(taskForm.value.rewardMax), 10)
+    return Number.isInteger(min) && Number.isInteger(max) && min >= 1 && min < max
+  }
+  const reward = parseInt(String(taskForm.value.reward), 10)
+  return Number.isInteger(reward) && reward >= 1
+})
+
 const canPublish = computed(() => {
   return communityStore.currentCommunityId &&
          taskForm.value.title && 
          taskForm.value.objective && 
-         taskForm.value.reward && 
+         rewardFieldsValid.value && 
          // startDate 现在是可选的，如果为空会使用当前时间
          taskForm.value.deadline &&
          taskForm.value.submitDeadline &&
@@ -590,15 +656,20 @@ const canPublish = computed(() => {
 
 // 奖励积分说明文本
 const rewardExplanation = computed(() => {
-  const reward = parseFloat(taskForm.value.reward) || 0
+  const limit = taskForm.value.participantLimit || 1
+  if (rewardMode.value === 'range') {
+    const min = parseInt(String(taskForm.value.rewardMin), 10)
+    const max = parseInt(String(taskForm.value.rewardMax), 10)
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min >= max) {
+      return ''
+    }
+    return `如果都完成任务，则预计支付约 ${min * limit}~${max * limit} 积分`
+  }
+  const reward = parseInt(String(taskForm.value.reward), 10) || 0
   if (reward <= 0) {
     return ''
   }
-  
-  const limit = taskForm.value.participantLimit || 1
-  const totalReward = reward * limit
-  
-  return `如果都完成任务，则最多支付 ${totalReward} 积分`
+  return `如果都完成任务，则最多支付 ${reward * limit} 积分`
 })
 
 // 校验参与人数
@@ -765,10 +836,13 @@ const publishTask = async () => {
       return
     }
     
+    const isRange = rewardMode.value === 'range'
+    const rewardMin = isRange ? parseInt(String(taskForm.value.rewardMin), 10) : undefined
+    const rewardMax = isRange ? parseInt(String(taskForm.value.rewardMax), 10) : undefined
     const taskParams = {
       title: taskForm.value.title,
       description: taskForm.value.objective,
-      reward: parseFloat(taskForm.value.reward),
+      reward: isRange ? (rewardMax as number) : parseInt(String(taskForm.value.reward), 10),
       startDate: startDate,
       deadline: taskForm.value.deadline,
       submitDeadline: taskForm.value.submitDeadline,
@@ -780,6 +854,9 @@ const publishTask = async () => {
       communityId: communityStore.currentCommunityId || undefined,  // 所属社区
       tagIds: selectedTagIds.value.length > 0 ? selectedTagIds.value : undefined,  // 标签
       pointsMode: pointsMode.value,
+      rewardMode: rewardMode.value,
+      rewardMin,
+      rewardMax,
     }
     
     console.log('[CREATE TASK] 发送请求参数:', taskParams)

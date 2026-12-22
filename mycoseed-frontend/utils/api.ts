@@ -86,6 +86,11 @@ export interface Task {
   title: string                  // 任务标题
   description: string            // 任务描述
   reward: number                 // 奖金（ETH）
+  rewardMode?: 'fixed' | 'range'
+  rewardMin?: number | null
+  rewardMax?: number | null
+  pointsMode?: 'db' | 'chain'
+  communityId?: string | null
   participantLimit?: number | null // 参与人数上限（null 表示不限）
   rewardDistributionMode?: 'per_person' | 'total' // 奖励分配模式：每人积分或总积分
   proof?: string                 // 完成凭证
@@ -666,6 +671,9 @@ export interface CreateTaskParams {
   communityId?: string  // 所属社区 ID，不传则任务不归属任何社区
   tagIds?: string[]  // 标签ID列表
   pointsMode?: 'db' | 'chain'  // 任务级积分结算；覆盖社区默认
+  rewardMode?: 'fixed' | 'range'
+  rewardMin?: number
+  rewardMax?: number
 }
 
 /**
@@ -694,6 +702,9 @@ export const createTask = async (params: CreateTaskParams, baseUrl: string): Pro
       communityId: params.communityId || undefined,
       tagIds: params.tagIds || undefined,
       pointsMode: params.pointsMode || undefined,
+      rewardMode: params.rewardMode || 'fixed',
+      rewardMin: params.rewardMin,
+      rewardMax: params.rewardMax,
     }
     
     console.log('[API] createTask - 请求体:', requestBody)
@@ -998,14 +1009,22 @@ export const approveTask = async (taskId: string, baseUrl: string, comments?: st
  * @param taskId 任务 ID (UUID string)
  * @param baseUrl API 基础 URL
  */
-export const markTransferCompleted = async (taskId: string, baseUrl: string): Promise<{ 
+export const markTransferCompleted = async (
+  taskId: string,
+  baseUrl: string,
+  options?: { amount?: number }
+): Promise<{ 
   success: boolean; 
   message: string;
   data?: {
     transferredAt: string;
+    reward?: number;
+    pointsMode?: string;
   }
 }> => {
   try {
+    const body =
+      options?.amount != null ? JSON.stringify({ amount: options.amount }) : undefined
     const response = await fetch(`${baseUrl}/api/tasks/${taskId}/mark-transfer-completed`,
       {
         method: 'PATCH',
@@ -1013,6 +1032,7 @@ export const markTransferCompleted = async (taskId: string, baseUrl: string): Pr
           'Content-Type': 'application/json',
           ...getAuthHeaders(),
         },
+        body,
       }
     )
 

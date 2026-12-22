@@ -16,6 +16,7 @@ const SUBDIR_COMPONENTS: Array<{ tag: string; importPath: string }> = [
   { tag: 'UiBadge', importPath: 'ui/UiBadge.vue' },
   { tag: 'UiEmptyState', importPath: 'ui/UiEmptyState.vue' },
   { tag: 'UiSkeleton', importPath: 'ui/UiSkeleton.vue' },
+  { tag: 'GameZoneCard', importPath: 'community/GameZoneCard.vue' },
 ]
 
 function walkVueFiles(dir: string): string[] {

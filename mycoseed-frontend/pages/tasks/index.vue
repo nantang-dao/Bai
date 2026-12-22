@@ -135,16 +135,28 @@
                   已转账 {{ weiToToken(taskChainMap[item.id][0]?.actual_amount || taskChainMap[item.id][0]?.amount) || item.reward || 0 }} 积分
                 </span>
                 <span
+                  v-else-if="item.status === 'completed' && item._task?.transferredAt && isDbTask(item)"
+                  class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-xl font-medium"
+                >
+                  已到账 {{ formatItemReward(item) }} 积分
+                </span>
+                <span
                   v-else-if="item.status === 'completed' && item._task?.transferredAt"
                   class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-xl font-medium"
                 >
-                  已标记转账 {{ item.reward || 0 }} 积分
+                  已标记转账 {{ formatItemReward(item) }} 积分
+                </span>
+                <span
+                  v-else-if="item.status === 'completed' && isDbTask(item)"
+                  class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-xl font-medium"
+                >
+                  待发放 {{ formatItemReward(item) }} 积分
                 </span>
                 <span
                   v-else-if="item.status === 'completed'"
                   class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-xl font-medium"
                 >
-                  待转账 {{ item.reward || 0 }} 积分
+                  待转账 {{ formatItemReward(item) }} 积分
                 </span>
                 <span v-else class="text-xs bg-input-bg text-text-body px-2 py-1 rounded-xl font-medium">
                   {{ getTaskStatusText(item.status, item._task) }}
@@ -176,7 +188,7 @@
               <!-- 左侧：积分 -->
               <div class="text-primary font-bold flex items-center gap-1">
                 <div class="w-3 h-3 bg-primary rounded-full"></div>
-                {{ item.reward || 0 }} 积分
+                {{ formatItemReward(item) }} 积分
               </div>
               <!-- 右侧：倒计时 + 右箭头按钮（固定在右下角） -->
               <div class="flex items-center gap-2 flex-shrink-0">
@@ -235,8 +247,26 @@ import { useUserStore } from '~/stores/user'
 import { useCommunityStore } from '~/stores/community'
 import { getPlazaTasksPage, getApiBaseUrl, getTaskTransactions, type Task, type TaskTag } from '~/utils/api'
 import { parseBeijingTime, getCurrentBeijingDate } from '~/utils/time'
-import { weiToToken } from '~/utils/display'
+import { weiToToken, formatTaskRewardDisplay } from '~/utils/display'
 import { getTaskStatusText } from '~/utils/taskStatus'
+
+const formatItemReward = (item: any) => {
+  const t = item?._task || item
+  return formatTaskRewardDisplay({
+    reward: item?.reward ?? t?.reward,
+    transferredAt: item?.transferredAt ?? t?.transferredAt,
+    rewardMode: item?.rewardMode || t?.rewardMode || t?.taskInfo?.rewardMode,
+    rewardMin: item?.rewardMin ?? t?.rewardMin ?? t?.taskInfo?.rewardMin,
+    rewardMax: item?.rewardMax ?? t?.rewardMax ?? t?.taskInfo?.rewardMax,
+  })
+}
+const isDbTask = (item: any) => {
+  const t = item?._task || item
+  const mode = item?.pointsMode || t?.pointsMode || t?.taskInfo?.pointsMode
+  if (mode === 'db') return true
+  if (mode === 'chain') return false
+  return String(item?.currency || t?.currency || '').toUpperCase() === 'PTS'
+}
 definePageMeta({
   layout: 'default'
 })

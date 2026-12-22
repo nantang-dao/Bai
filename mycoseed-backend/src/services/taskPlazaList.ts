@@ -67,6 +67,10 @@ function plazaItemToTaskResponse(item: PlazaListItem): Record<string, unknown> {
     transferredAt: item.transferredAt,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
+    pointsMode: item.pointsMode,
+    rewardMode: item.rewardMode,
+    rewardMin: item.rewardMin,
+    rewardMax: item.rewardMax,
     tags: item.tags,
   }
 }

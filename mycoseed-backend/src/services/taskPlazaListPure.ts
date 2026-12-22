@@ -55,6 +55,10 @@ export interface PlazaListItem {
   transferredAt?: string
   createdAt?: string
   updatedAt?: string
+  pointsMode?: 'db' | 'chain'
+  rewardMode?: 'fixed' | 'range'
+  rewardMin?: number | null
+  rewardMax?: number | null
   tags: { id: string; name: string; colorHex: string }[]
 }
 
@@ -220,6 +224,10 @@ export function buildPlazaListItem(
     transferredAt: formatDate(rep.transferred_at),
     createdAt: formatDate(info.created_at as string),
     updatedAt: formatDate(info.updated_at as string),
+    pointsMode: (info.points_mode as 'db' | 'chain') || undefined,
+    rewardMode: info.reward_mode === 'range' ? 'range' : 'fixed',
+    rewardMin: info.reward_min != null ? Number(info.reward_min) : null,
+    rewardMax: info.reward_max != null ? Number(info.reward_max) : null,
     tags: input.tags,
   }
 }

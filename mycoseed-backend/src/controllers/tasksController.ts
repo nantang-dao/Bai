@@ -384,11 +384,17 @@ const mapDbTaskToTask = (
       assignedUserIds: (taskInfo.proof_config as any)?._assignedUserIds || (taskInfo.assigned_user_id ? [taskInfo.assigned_user_id] : []),  // 指定参与人员ID列表
       communityId: taskInfo.community_id || null,
       pointsMode: (taskInfo as any).points_mode || undefined,
+      rewardMode: ((taskInfo as any).reward_mode === 'range' ? 'range' : 'fixed') as 'fixed' | 'range',
+      rewardMin: (taskInfo as any).reward_min != null ? Number((taskInfo as any).reward_min) : null,
+      rewardMax: (taskInfo as any).reward_max != null ? Number((taskInfo as any).reward_max) : null,
       createdAt: formatLocalDateTime(taskInfo.created_at),
       updatedAt: formatLocalDateTime(taskInfo.updated_at)
     } : undefined,
     communityId: info.community_id || null,
     pointsMode: (info as any).points_mode || undefined,
+    rewardMode: ((info as any).reward_mode === 'range' ? 'range' : 'fixed') as 'fixed' | 'range',
+    rewardMin: (info as any).reward_min != null ? Number((info as any).reward_min) : null,
+    rewardMax: (info as any).reward_max != null ? Number((info as any).reward_max) : null,
     // 创建者和领取者
   creatorId: dbTask.creator_id,
     claimerId: dbTask.claimer_id || undefined,
@@ -935,9 +941,40 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         return res.status(401).json({ error: '未授权' })
       }
   
+      const rewardMode: 'fixed' | 'range' =
+        params.rewardMode === 'range' ? 'range' : 'fixed'
+      const rewardMin =
+        params.rewardMin != null ? Number(params.rewardMin) : null
+      const rewardMax =
+        params.rewardMax != null ? Number(params.rewardMax) : null
+
       // 验证必填字段
-      if (!params.title || !params.description || !params.reward || !params.startDate || !params.deadline) {
+      if (!params.title || !params.description || !params.startDate || !params.deadline) {
         return res.status(400).json({ error: '缺少必填字段' })
+      }
+
+      let perSlotReward: number
+      if (rewardMode === 'range') {
+        if (
+          rewardMin == null ||
+          rewardMax == null ||
+          !Number.isInteger(rewardMin) ||
+          !Number.isInteger(rewardMax) ||
+          rewardMin < 1 ||
+          rewardMin >= rewardMax
+        ) {
+          return res.status(400).json({
+            error: '不定积分需填写正整数上下限，且下限小于上限',
+          })
+        }
+        // 占位写 max，便于按积分排序；展示未发放时用 min~max
+        perSlotReward = rewardMax
+      } else {
+        const fixedReward = Number(params.reward)
+        if (!Number.isFinite(fixedReward) || !Number.isInteger(fixedReward) || fixedReward < 1) {
+          return res.status(400).json({ error: '固定积分须为正整数' })
+        }
+        perSlotReward = fixedReward
       }
   
       // 验证时间顺序：报名开始时间 < 报名截止时间 < 提交截止时间
@@ -1073,6 +1110,9 @@ export const createTask = async (req: AuthRequest, res: Response) => {
           assigned_user_id: assignedUserId,  // 指定参与人员ID（使用第一个，向后兼容）
           community_id: params.communityId || null,  // 所属社区
           points_mode: effectiveMode,
+          reward_mode: rewardMode,
+          reward_min: rewardMode === 'range' ? rewardMin : null,
+          reward_max: rewardMode === 'range' ? rewardMax : null,
         })
         .select()
         .single()
@@ -1090,23 +1130,27 @@ export const createTask = async (req: AuthRequest, res: Response) => {
       // 步骤2: 计算每个参与者的奖励
       let taskRows: any[] = []
       
-      if (rewardDistributionMode === 'custom' && params.weights && params.weights.length > 0) {
-        // 自定义权重分配
+      if (
+        rewardMode === 'fixed' &&
+        rewardDistributionMode === 'custom' &&
+        params.weights &&
+        params.weights.length > 0
+      ) {
+        // 自定义权重分配（仅固定积分）
         const totalWeight = params.weights.reduce((sum, w) => sum + w.weight, 0)
         taskRows = params.weights.map((weightItem, index) => ({
           task_info_id: taskInfo.id,
           creator_id: userId,
           claimer_id: null,
-          reward: (params.reward * weightItem.weight / totalWeight).toFixed(2),
+          reward: Math.round((perSlotReward * weightItem.weight) / totalWeight).toFixed(2),
           currency: currency,
           weight_coefficient: weightItem.weight,
           participant_index: weightItem.participantIndex || index + 1,
           status: 'unclaimed'
         }))
       } else {
-        // 平均分配（per_person）
-        // params.reward 已经是每人积分，不需要除以参与人数
-        const perPersonReward = params.reward.toFixed(2)
+        // 平均分配（per_person）；不定积分每人占位为 max
+        const perPersonReward = perSlotReward.toFixed(2)
         for (let i = 0; i < participantLimit; i++) {
           taskRows.push({
             task_info_id: taskInfo.id,
@@ -1834,35 +1878,7 @@ export const approveTask = async (req: AuthRequest, res: Response) =>
                 })
             }
 
-            // db 任务：Mint 入账 + 写 transferred_at（与「已到账」一致；幂等靠 ledger.task_id）
-            const communityId = taskInfo?.community_id || null
-            let pointsMode: string | null = null
-            try {
-              pointsMode = await resolveTaskPointsMode({
-                taskInfoPointsMode: (taskInfo as any)?.points_mode,
-                communityId,
-              })
-            } catch (e) {
-              console.error('[APPROVE TASK] 读取 points_mode 失败:', e)
-            }
-            if (pointsMode === 'db' && taskRow.claimer_id) {
-              try {
-                await creditTaskReward({
-                  communityId: communityId!,
-                  userId: taskRow.claimer_id,
-                  amount: parseFloat(String(taskRow.reward || '0')),
-                  taskId: taskRow.id,
-                })
-                const { error: txErr } = await supabase
-                  .from('tasks')
-                  .update({ transferred_at: now, updated_at: now })
-                  .eq('id', taskRow.id)
-                if (txErr) console.error('[APPROVE TASK] 写 transferred_at 失败:', txErr)
-              } catch (e) {
-                console.error('[APPROVE TASK] Mint 入账失败:', e)
-                throw e
-              }
-            }
+            // 方案 B：审核通过只改状态；链下入账挪到 mark-transfer-completed（确认发放）
 
             // 如果有审核意见，保存到 task_proofs 表
             if (comments && comments.trim().length > 0) {
@@ -1952,10 +1968,13 @@ export const approveTask = async (req: AuthRequest, res: Response) =>
           message: '任务审核通过！',
           data: {
             claimerId: approvedTask.claimer_id, // 被审核通过的参与者ID
-            reward: parseFloat(approvedTask.reward || '0'), // 该参与者的奖励金额
+            reward: parseFloat(approvedTask.reward || '0'), // 该参与者的奖励金额（range 未发放前为占位 max）
             creatorId: taskInfo.creator_id, // 创建者ID
             pointsMode: responsePointsMode,
-            transferredAt: responsePointsMode === 'db' ? formatLocalDateTime(now) : undefined,
+            rewardMode: (taskInfo as any)?.reward_mode === 'range' ? 'range' : 'fixed',
+            rewardMin: (taskInfo as any)?.reward_min != null ? Number((taskInfo as any).reward_min) : null,
+            rewardMax: (taskInfo as any)?.reward_max != null ? Number((taskInfo as any).reward_max) : null,
+            // 方案 B：通过 ≠ 到账，不在此返回 transferredAt
           }
         }
 
@@ -2319,13 +2338,14 @@ export const rejectTask = async (req: AuthRequest, res: Response) =>
     }
 }
 
-// 标记转账完成
+// 标记转账完成 / 链下确认发放
 export const markTransferCompleted = async (req: AuthRequest, res: Response) => {
     try {
         const { id } = req.params
         const user = req.user
+        const bodyAmount = req.body?.amount != null ? Number(req.body.amount) : undefined
         
-        console.log(`\n[MARK TRANSFER] ========== 标记转账完成 ==========`)
+        console.log(`\n[MARK TRANSFER] ========== 标记转账/确认发放 ==========`)
         console.log(`[MARK TRANSFER] 任务ID: ${id}`)
         console.log(`[MARK TRANSFER] 用户ID: ${user?.id || '未授权'}`)
         
@@ -2354,12 +2374,108 @@ export const markTransferCompleted = async (req: AuthRequest, res: Response) => 
             console.log(`[MARK TRANSFER] ❌ 只有已完成的任务才能标记转账，当前状态: ${dbTask.status}`)
             return res.status(400).json({ success: false, message: '只有已完成的任务才能标记转账' })
         }
-        
-        // 更新 transferred_at 字段
+
+        if (dbTask.transferred_at) {
+            return res.json({
+                success: true,
+                message: '已发放/已转账',
+                data: {
+                    transferredAt: formatLocalDateTime(dbTask.transferred_at),
+                    reward: parseFloat(String(dbTask.reward || '0')),
+                }
+            })
+        }
+
+        const pointsMode = await resolveTaskPointsMode({
+            taskInfoPointsMode: (taskInfo as any)?.points_mode,
+            communityId: taskInfo.community_id || null,
+        })
+        const rewardMode = (taskInfo as any)?.reward_mode === 'range' ? 'range' : 'fixed'
+        const rewardMin = (taskInfo as any)?.reward_min != null ? Number((taskInfo as any).reward_min) : null
+        const rewardMax = (taskInfo as any)?.reward_max != null ? Number((taskInfo as any).reward_max) : null
+
+        let finalReward = Math.round(parseFloat(String(dbTask.reward || '0')))
+
+        if (rewardMode === 'range') {
+            if (
+                bodyAmount == null ||
+                !Number.isInteger(bodyAmount) ||
+                rewardMin == null ||
+                rewardMax == null ||
+                bodyAmount < rewardMin ||
+                bodyAmount > rewardMax
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: `请填写 ${rewardMin}~${rewardMax} 之间的最终积分（整数）`,
+                })
+            }
+            finalReward = bodyAmount
+        } else if (bodyAmount != null && Number.isInteger(bodyAmount) && bodyAmount > 0) {
+            // 固定积分：忽略改价，仍用行上 reward；若调用方误传 amount 不覆盖
+            finalReward = Math.round(parseFloat(String(dbTask.reward || '0')))
+        }
+
+        if (!Number.isFinite(finalReward) || finalReward < 1) {
+            return res.status(400).json({ success: false, message: '发放积分无效' })
+        }
+
         const now = new Date().toISOString()
+
+        if (pointsMode === 'db') {
+            if (!dbTask.claimer_id || !taskInfo.community_id) {
+                return res.status(400).json({ success: false, message: '无法发放：缺少领取者或社区' })
+            }
+            // 先写最终 reward，再入账
+            const { error: rewardErr } = await supabase
+                .from('tasks')
+                .update({ reward: finalReward.toFixed(2), updated_at: now })
+                .eq('id', id)
+            if (rewardErr) {
+                console.error('[MARK TRANSFER] ❌ 更新 reward 失败:', rewardErr)
+                return res.status(500).json({ success: false, message: '更新发放积分失败' })
+            }
+            await creditTaskReward({
+                communityId: taskInfo.community_id,
+                userId: dbTask.claimer_id,
+                amount: finalReward,
+                taskId: id,
+            })
+            const { error: txErr } = await supabase
+                .from('tasks')
+                .update({ transferred_at: now, updated_at: now })
+                .eq('id', id)
+            if (txErr) {
+                console.error('[MARK TRANSFER] ❌ 写 transferred_at 失败:', txErr)
+                return res.status(500).json({ success: false, message: '确认发放失败' })
+            }
+            console.log(`[MARK TRANSFER] ✅ 链下已发放 ${finalReward}`)
+            return res.json({
+                success: true,
+                message: '积分已发放',
+                data: {
+                    transferredAt: formatLocalDateTime(now),
+                    reward: finalReward,
+                    pointsMode: 'db',
+                }
+            })
+        }
+
+        // chain：可先写入核定积分（不定积分），再仅标记 transferred_at
+        if (rewardMode === 'range') {
+            const { error: rewardErr } = await supabase
+                .from('tasks')
+                .update({ reward: finalReward.toFixed(2), updated_at: now })
+                .eq('id', id)
+            if (rewardErr) {
+                console.error('[MARK TRANSFER] ❌ 更新 chain reward 失败:', rewardErr)
+                return res.status(500).json({ success: false, message: '更新转账积分失败' })
+            }
+        }
+
         const { error } = await supabase
             .from('tasks')
-            .update({ transferred_at: now })
+            .update({ transferred_at: now, updated_at: now })
             .eq('id', id)
         
         if (error) {
@@ -2368,13 +2484,14 @@ export const markTransferCompleted = async (req: AuthRequest, res: Response) => 
         }
         
         console.log(`[MARK TRANSFER] ✅ 转账已标记为完成`)
-        console.log(`[MARK TRANSFER] ========== 标记完成 ==========\n`)
         
         res.json({
             success: true,
             message: '转账已标记为完成',
             data: {
-                transferredAt: formatLocalDateTime(now)
+                transferredAt: formatLocalDateTime(now),
+                reward: finalReward,
+                pointsMode: 'chain',
             }
         })
     } catch (error: any) {

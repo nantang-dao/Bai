@@ -50,6 +50,37 @@ export const displayBalance = (balance: bigint, decimals = 4, tokenDecimals = 18
   return `${integerPart}.${trimmedFractional}`
 }
 
+export type RewardDisplayTask = {
+  reward?: number | null
+  transferredAt?: string | null
+  rewardMode?: 'fixed' | 'range' | null
+  rewardMin?: number | null
+  rewardMax?: number | null
+  taskInfo?: {
+    rewardMode?: 'fixed' | 'range' | null
+    rewardMin?: number | null
+    rewardMax?: number | null
+  } | null
+}
+
+/**
+ * 任务积分展示：未发放的区间任务显示 min~max；已发放或固定显示最终/固定整数
+ */
+export const formatTaskRewardDisplay = (task: RewardDisplayTask | null | undefined): string => {
+  if (!task) return '0'
+  const mode = task.rewardMode || task.taskInfo?.rewardMode || 'fixed'
+  const min = task.rewardMin ?? task.taskInfo?.rewardMin
+  const max = task.rewardMax ?? task.taskInfo?.rewardMax
+  const settled = Boolean(task.transferredAt)
+  if (mode === 'range' && !settled && min != null && max != null) {
+    return `${min}~${max}`
+  }
+  const reward = task.reward
+  if (reward == null || Number.isNaN(Number(reward))) return '0'
+  const n = Number(reward)
+  return Number.isInteger(n) ? String(n) : String(n)
+}
+
 /**
  * 根据积分名称获取缩写
  */

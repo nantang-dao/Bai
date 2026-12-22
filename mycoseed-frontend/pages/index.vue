@@ -28,6 +28,40 @@
         </template>
       </UiPageHeader>
 
+      <!-- 成员区（置顶） -->
+      <div class="bg-card rounded-xl border border-border shadow-soft p-4" data-testid="community-members-strip">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <Icon name="heroicons:users" class="w-4 h-4 text-primary shrink-0" />
+            <span class="text-sm font-semibold text-text-title">成员</span>
+            <span class="text-xs text-text-placeholder tabular-nums">{{ community?.memberCount || members.length }}</span>
+          </div>
+          <span v-if="members.length > 12" class="text-xs text-text-placeholder shrink-0">展示前 12 位</span>
+        </div>
+        <div v-if="members.length" class="flex items-stretch gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+          <button
+            v-for="member in members.slice(0, 12)"
+            :key="member.id"
+            type="button"
+            class="shrink-0 w-16 flex flex-col items-center gap-1.5 p-1.5 rounded-lg hover:bg-muted transition-colors min-w-0"
+            :title="member.name || '未命名'"
+            @click="navigateTo(`/member/${member.id}`)"
+          >
+            <PixelAvatar
+              :src="member.avatar || ''"
+              :seed="member.name || member.id"
+              size="sm"
+              class="!w-10 !h-10"
+            />
+            <span class="text-[11px] text-text-body truncate w-full text-center">{{ member.name || '未命名' }}</span>
+          </button>
+        </div>
+        <p v-else class="text-xs text-text-placeholder">暂无成员</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+        <!-- 左侧主列：横幅 + 统计 + Tab + 内容 -->
+        <div class="min-w-0 space-y-3">
       <!-- 精简横幅 -->
       <div
         class="relative h-[72px] sm:h-20 md:h-24 rounded-2xl overflow-hidden border border-border bg-card"
@@ -125,80 +159,53 @@
         </button>
       </div>
 
-      <!-- 简介 Tab -->
-      <div v-if="activeTab === 'INTRO'" class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
-        <div class="space-y-4 min-w-0">
-          <PixelCard>
-            <template #header>
-              <span class="flex-1">关于我们</span>
-              <NuxtLink
-                v-if="isCommunityAdmin && community?.id"
-                :to="`/community/${community.id}/edit`"
-                class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-text-body hover:bg-muted hover:text-text-title transition-colors"
-                title="编辑"
-              >
-                <Icon name="heroicons:pencil-square" class="w-4 h-4" />
-              </NuxtLink>
-            </template>
-            <div class="text-sm text-text-body whitespace-pre-wrap">{{ community?.markdownIntro || '暂无介绍' }}</div>
-          </PixelCard>
-          <PixelCard v-if="announcements.length">
-            <template #header>
-              <span class="flex-1">公告</span>
-              <NuxtLink
-                v-if="isCommunityAdmin && community?.id"
-                :to="`/community/${community.id}/manage`"
-                class="text-xs text-primary font-medium hover:underline"
-              >
-                管理
-              </NuxtLink>
-            </template>
-            <ul class="space-y-3">
-              <li v-for="a in sortedAnnouncements" :key="a.id" class="flex items-start gap-2">
-                <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                <div class="min-w-0">
-                  <div class="text-sm font-medium text-text-title">
-                    {{ a.title }}
-                    <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
-                  </div>
-                  <p v-if="a.content" class="text-xs text-text-body mt-0.5 whitespace-pre-wrap">{{ a.content }}</p>
-                </div>
-              </li>
-            </ul>
-          </PixelCard>
-        </div>
+      <!-- 移动端游戏区 -->
+      <GameZoneCard class="lg:hidden" />
 
-        <aside class="space-y-4">
-          <PixelCard>
-            <template #header>成员 ({{ community?.memberCount || 0 }})</template>
-            <div class="grid grid-cols-3 gap-2">
-              <button
-                v-for="member in members.slice(0, 12)"
-                :key="member.id"
-                type="button"
-                class="flex flex-col items-center gap-1.5 p-2 rounded-lg hover:bg-muted transition-colors min-w-0"
-                @click="navigateTo(`/member/${member.id}`)"
-              >
-                <PixelAvatar
-                  :src="member.avatar || ''"
-                  :seed="member.name || member.id"
-                  size="md"
-                  class="!w-10 !h-10"
-                />
-                <span class="text-xs text-text-title truncate w-full text-center" :title="member.name || '未命名'">
-                  {{ member.name || '未命名' }}
-                </span>
-              </button>
-            </div>
-            <div v-if="members.length > 12" class="text-xs text-text-placeholder mt-2 text-center">
-              还有 {{ members.length - 12 }} 位成员
-            </div>
-          </PixelCard>
-        </aside>
-      </div>
+      <!-- 简介 Tab -->
+      <template v-if="activeTab === 'INTRO'">
+        <PixelCard>
+          <template #header>
+            <span class="flex-1">关于我们</span>
+            <NuxtLink
+              v-if="isCommunityAdmin && community?.id"
+              :to="`/community/${community.id}/edit`"
+              class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-text-body hover:bg-muted hover:text-text-title transition-colors"
+              title="编辑"
+            >
+              <Icon name="heroicons:pencil-square" class="w-4 h-4" />
+            </NuxtLink>
+          </template>
+          <div class="text-sm text-text-body whitespace-pre-wrap">{{ community?.markdownIntro || '暂无介绍' }}</div>
+        </PixelCard>
+        <PixelCard v-if="announcements.length">
+          <template #header>
+            <span class="flex-1">公告</span>
+            <NuxtLink
+              v-if="isCommunityAdmin && community?.id"
+              :to="`/community/${community.id}/manage`"
+              class="text-xs text-primary font-medium hover:underline"
+            >
+              管理
+            </NuxtLink>
+          </template>
+          <ul class="space-y-3">
+            <li v-for="a in sortedAnnouncements" :key="a.id" class="flex items-start gap-2">
+              <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
+              <div class="min-w-0">
+                <div class="text-sm font-medium text-text-title">
+                  {{ a.title }}
+                  <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
+                </div>
+                <p v-if="a.content" class="text-xs text-text-body mt-0.5 whitespace-pre-wrap">{{ a.content }}</p>
+              </div>
+            </li>
+          </ul>
+        </PixelCard>
+      </template>
 
       <!-- 社区圈 Tab -->
-      <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
+      <template v-else>
         <!-- 左侧 feed -->
         <div class="space-y-3 min-w-0">
           <!-- 发布入口 -->
@@ -424,80 +431,61 @@
             </div>
           </template>
         </div>
+      </template>
+        </div>
 
         <!-- 右侧 sticky 信息栏（桌面） -->
         <aside class="hidden lg:block space-y-4 lg:sticky lg:top-[72px]" data-testid="community-sidebar">
-          <PixelCard v-if="sortedAnnouncements.length">
-            <template #header>
-              <span class="flex-1">公告</span>
-              <NuxtLink
-                v-if="isCommunityAdmin && community?.id"
-                :to="`/community/${community.id}/manage`"
-                class="text-xs text-primary font-medium hover:underline"
-              >
-                管理
-              </NuxtLink>
-            </template>
-            <ul class="space-y-3">
-              <li v-for="a in sortedAnnouncements.slice(0, 3)" :key="a.id" class="flex items-start gap-2">
-                <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                <div class="min-w-0 flex-1">
-                  <div class="text-sm font-medium text-text-title">
-                    {{ a.title }}
-                    <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
+          <GameZoneCard />
+
+          <template v-if="activeTab === 'COMMUNITY'">
+            <PixelCard v-if="sortedAnnouncements.length">
+              <template #header>
+                <span class="flex-1">公告</span>
+                <NuxtLink
+                  v-if="isCommunityAdmin && community?.id"
+                  :to="`/community/${community.id}/manage`"
+                  class="text-xs text-primary font-medium hover:underline"
+                >
+                  管理
+                </NuxtLink>
+              </template>
+              <ul class="space-y-3">
+                <li v-for="a in sortedAnnouncements.slice(0, 3)" :key="a.id" class="flex items-start gap-2">
+                  <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
+                  <div class="min-w-0 flex-1">
+                    <div class="text-sm font-medium text-text-title">
+                      {{ a.title }}
+                      <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
+                    </div>
+                    <p v-if="a.content" class="text-xs text-text-body mt-0.5 line-clamp-2">{{ a.content }}</p>
                   </div>
-                  <p v-if="a.content" class="text-xs text-text-body mt-0.5 line-clamp-2">{{ a.content }}</p>
-                </div>
-              </li>
-            </ul>
-          </PixelCard>
+                </li>
+              </ul>
+            </PixelCard>
 
-          <PixelCard>
-            <template #header>成员 ({{ community?.memberCount || 0 }})</template>
-            <div class="grid grid-cols-4 gap-2">
-              <button
-                v-for="member in members.slice(0, 12)"
-                :key="member.id"
-                type="button"
-                class="flex flex-col items-center gap-1 p-1.5 rounded-lg hover:bg-muted transition-colors min-w-0"
-                :title="member.name || '未命名'"
-                @click="navigateTo(`/member/${member.id}`)"
-              >
-                <PixelAvatar
-                  :src="member.avatar || ''"
-                  :seed="member.name || member.id"
-                  size="sm"
-                  class="!w-10 !h-10"
-                />
-                <span class="text-[11px] text-text-body truncate w-full text-center">{{ member.name || '未命名' }}</span>
-              </button>
-            </div>
-            <div v-if="members.length > 12" class="text-xs text-text-placeholder mt-2 text-center">
-              还有 {{ members.length - 12 }} 位成员
-            </div>
-          </PixelCard>
-
-          <PixelCard>
-            <template #header>
-              <span class="flex-1">关于社区</span>
+            <PixelCard>
+              <template #header>
+                <span class="flex-1">关于社区</span>
+                <NuxtLink
+                  v-if="isCommunityAdmin && community?.id"
+                  :to="`/community/${community.id}/edit`"
+                  class="text-xs text-primary font-medium hover:underline"
+                >
+                  编辑
+                </NuxtLink>
+              </template>
+              <p class="text-sm text-text-body whitespace-pre-wrap line-clamp-4">{{ community?.markdownIntro || '暂无介绍' }}</p>
               <NuxtLink
                 v-if="isCommunityAdmin && community?.id"
-                :to="`/community/${community.id}/edit`"
-                class="text-xs text-primary font-medium hover:underline"
+                :to="`/community/${community.id}/settings`"
+                class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-text-body hover:text-text-title transition-colors"
               >
-                编辑
+                <Icon name="heroicons:cog-6-tooth" class="w-4 h-4" />
+                社区设置
               </NuxtLink>
-            </template>
-            <p class="text-sm text-text-body whitespace-pre-wrap line-clamp-4">{{ community?.markdownIntro || '暂无介绍' }}</p>
-            <NuxtLink
-              v-if="isCommunityAdmin && community?.id"
-              :to="`/community/${community.id}/settings`"
-              class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-text-body hover:text-text-title transition-colors"
-            >
-              <Icon name="heroicons:cog-6-tooth" class="w-4 h-4" />
-              社区设置
-            </NuxtLink>
-          </PixelCard>
+            </PixelCard>
+          </template>
         </aside>
       </div>
     </div>
@@ -588,6 +576,7 @@ import UiPageHeader from '~/components/ui/UiPageHeader.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
+import GameZoneCard from '~/components/community/GameZoneCard.vue'
 import { useApi } from '~/composables/useApi'
 import { useToast } from '~/composables/useToast'
 import { getCommunityById, getCommunityMembers, getCommunityAnnouncements, getCommunities, getApiBaseUrl, openTipToSemi, type Community, type Announcement } from '~/utils/api'

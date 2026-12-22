@@ -31,7 +31,7 @@
               </h1>
               <div class="flex items-center gap-3 flex-wrap">
                 <span class="px-3 py-1.5 bg-primary text-white border border-border rounded-2xl shadow-soft-sm font-bold text-[10px] uppercase">
-                  {{ task.reward }} {{ taskRewardSymbol }}
+                  {{ taskRewardDisplay }} {{ taskRewardSymbol }}
                 </span>
                 <span 
                   class="px-3 py-1.5 border border-border rounded-2xl shadow-soft-sm font-bold text-[10px] uppercase"
@@ -519,14 +519,55 @@
               审核中
             </PixelButton>
             
-            <!-- 已完成状态 - 发包方：db 显示已到账；chain 走 Semi -->
+            <!-- 已完成 - 链下：发布者确认发放 -->
+            <div
+              v-if="task.status === 'completed' && canReview && isDbPointsMode && !task.transferredAt"
+              class="mb-3 space-y-3"
+              data-testid="db-settle-panel-detail"
+            >
+              <div class="bg-warning/20 border border-warning shadow-soft-sm p-4">
+                <p class="text-base text-text-title mb-1"><span class="font-bold">⚠</span> 待发放</p>
+                <p class="text-sm text-text-body">奖励：{{ taskRewardDisplay }} {{ taskRewardSymbol }}</p>
+              </div>
+              <div v-if="isRangeReward">
+                <label class="block font-bold text-xs uppercase mb-2">最终积分（{{ taskRewardMin }}~{{ taskRewardMax }}）*</label>
+                <input
+                  v-model="settleAmountInput"
+                  type="number"
+                  step="1"
+                  data-testid="settle-amount-input-detail"
+                  class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft text-lg mb-2"
+                />
+              </div>
+              <PixelButton
+                @click="handleConfirmDbPayout"
+                variant="primary"
+                size="lg"
+                :block="true"
+                :disabled="isMarkingTransfer || (isRangeReward && !settleAmountValid)"
+                data-testid="confirm-db-payout-detail"
+              >
+                {{ isMarkingTransfer ? '发放中...' : '确认发放' }}
+              </PixelButton>
+            </div>
+
+            <!-- 已完成状态 - 发包方：chain 走 Semi -->
             <template v-if="task.status === 'completed' && canReview && !isDbPointsMode">
+              <div v-if="isRangeReward && !task.transferredAt" class="mb-3">
+                <label class="block font-bold text-xs uppercase mb-2">转账积分（{{ taskRewardMin }}~{{ taskRewardMax }}）*</label>
+                <input
+                  v-model="settleAmountInput"
+                  type="number"
+                  step="1"
+                  class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft text-lg"
+                />
+              </div>
               <PixelButton
                 @click="handleTransferToSemi"
                 variant="primary"
                 size="lg"
                 :block="true"
-                :disabled="isTransferring"
+                :disabled="isTransferring || (isRangeReward && !task.transferredAt && !settleAmountValid)"
                 class="mb-3"
               >
                 {{ isTransferring ? '处理中...' : '跳转到Semi转账' }}
@@ -537,7 +578,7 @@
                 variant="secondary"
                 size="lg"
                 :block="true"
-                :disabled="isMarkingTransfer"
+                :disabled="isMarkingTransfer || (isRangeReward && !settleAmountValid)"
               >
                 {{ isMarkingTransfer ? '标记中...' : '标记为已转账' }}
               </PixelButton>
@@ -561,10 +602,10 @@
               <p class="text-sm text-text-body">链下积分已入账，无需 Semi 转账</p>
             </div>
 
-            <!-- 已完成状态 - 转账信息（发包方和接包方都能看到） -->
+            <!-- 已完成状态 - 转账/发放信息（发包方和接包方都能看到） -->
             <div v-if="task.status === 'completed'" class="mt-3">
               <!-- 链上记录 -->
-              <div v-if="chainTransactions.length > 0" class="bg-success/20 border border-success shadow-soft-sm p-4">
+              <div v-if="!isDbPointsMode && chainTransactions.length > 0" class="bg-success/20 border border-success shadow-soft-sm p-4">
                 <p class="text-base text-text-title mb-1">
                   <span class="font-bold">✓</span> 已转账
                 </p>
@@ -582,8 +623,8 @@
                   查看交易详情
                 </a>
               </div>
-              <!-- 无链上记录但有人工标记 -->
-              <div v-else-if="task.transferredAt" class="bg-success/20 border border-success shadow-soft-sm p-4">
+              <!-- 链下已到账已在上方展示；链上人工标记 -->
+              <div v-else-if="!isDbPointsMode && task.transferredAt" class="bg-success/20 border border-success shadow-soft-sm p-4">
                 <p class="text-base text-text-title mb-1">
                   <span class="font-bold">✓</span> 已标记转账
                 </p>
@@ -591,13 +632,26 @@
                   标记时间：{{ formatDate(task.transferredAt) }}
                 </p>
               </div>
-              <!-- 都没有 -->
-              <div v-else class="bg-warning/20 border border-warning shadow-soft-sm p-4">
+              <!-- 链下待发放（接包人只读） -->
+              <div
+                v-else-if="isDbPointsMode && !task.transferredAt"
+                class="bg-warning/20 border border-warning shadow-soft-sm p-4"
+                data-testid="db-points-pending-detail"
+              >
+                <p class="text-base text-text-title">
+                  <span class="font-bold">⏳</span> 待发放
+                </p>
+                <p class="text-sm text-text-body">
+                  预期：{{ taskRewardDisplay }} {{ taskRewardSymbol }}
+                </p>
+              </div>
+              <!-- 链上待转账 -->
+              <div v-else-if="!isDbPointsMode" class="bg-warning/20 border border-warning shadow-soft-sm p-4">
                 <p class="text-base text-text-title">
                   <span class="font-bold">⏳</span> 待转账
                 </p>
                 <p class="text-sm text-text-body">
-                  预期金额：{{ task.reward }} 积分
+                  预期金额：{{ taskRewardDisplay }} 积分
                 </p>
               </div>
             </div>
@@ -651,7 +705,7 @@ import { getTaskById, claimTask, getApiBaseUrl, markTransferCompleted, unmarkTra
 import { useUserStore } from '~/stores/user'
 import PixelCard from '~/components/pixel/PixelCard.vue'
 import PixelButton from '~/components/pixel/PixelButton.vue'
-import { getTaskRewardSymbol, weiToToken } from '~/utils/display'
+import { getTaskRewardSymbol, weiToToken, formatTaskRewardDisplay } from '~/utils/display'
 import { parseBeijingTime, getCurrentBeijingDate, formatBeijingTime } from '~/utils/time'
 import { withdrawTask, deleteTask, withdrawSubmission } from '~/utils/api'
 
@@ -706,6 +760,30 @@ const isDbPointsMode = computed(() => {
   if (mode === 'db') return true
   if (mode === 'chain') return false
   return String(t?.currency || '').toUpperCase() === 'PTS'
+})
+
+const isRangeReward = computed(() => {
+  const t: any = task.value
+  return (t?.rewardMode || t?.taskInfo?.rewardMode) === 'range'
+})
+const taskRewardMin = computed(() => {
+  const t: any = task.value
+  const v = t?.rewardMin ?? t?.taskInfo?.rewardMin
+  return v != null ? Number(v) : null
+})
+const taskRewardMax = computed(() => {
+  const t: any = task.value
+  const v = t?.rewardMax ?? t?.taskInfo?.rewardMax
+  return v != null ? Number(v) : null
+})
+const taskRewardDisplay = computed(() => formatTaskRewardDisplay(task.value))
+const settleAmountInput = ref('')
+const settleAmountValid = computed(() => {
+  if (!isRangeReward.value) return true
+  const n = parseInt(String(settleAmountInput.value), 10)
+  const min = taskRewardMin.value
+  const max = taskRewardMax.value
+  return Number.isInteger(n) && min != null && max != null && n >= min && n <= max
 })
 
 const isChainPointsMode = computed(() => {
@@ -1520,6 +1598,26 @@ const loadTask = async () => {
       transferredAt: currentTaskData.transferredAt || undefined, // ✅ 新增：从后端数据中读取转账状态
       communityId: (currentTaskData as any).communityId || (taskData as any).communityId || (currentTaskData as any).taskInfo?.communityId || null,
       pointsMode: (currentTaskData as any).pointsMode || (taskData as any).pointsMode || (currentTaskData as any).taskInfo?.pointsMode || undefined,
+      rewardMode:
+        (currentTaskData as any).rewardMode ||
+        (taskData as any).rewardMode ||
+        (currentTaskData as any).taskInfo?.rewardMode ||
+        (taskData as any).taskInfo?.rewardMode ||
+        'fixed',
+      rewardMin:
+        (currentTaskData as any).rewardMin ??
+        (taskData as any).rewardMin ??
+        (currentTaskData as any).taskInfo?.rewardMin ??
+        (taskData as any).taskInfo?.rewardMin ??
+        null,
+      rewardMax:
+        (currentTaskData as any).rewardMax ??
+        (taskData as any).rewardMax ??
+        (currentTaskData as any).taskInfo?.rewardMax ??
+        (taskData as any).taskInfo?.rewardMax ??
+        null,
+      taskInfo: (currentTaskData as any).taskInfo || (taskData as any).taskInfo || undefined,
+      currency: (currentTaskData as any).currency || (taskData as any).currency,
     } as any
     
     // 调试：打印 assignedUserId
@@ -1792,7 +1890,18 @@ const handleTransferToSemi = async () => {
     const baseUrl = getApiBaseUrl()
     const creatorId = task.value.creatorId
     const claimerId = task.value.claimerId
-    const reward = getFinalReward(task.value)
+    if (isRangeReward.value && !task.value.transferredAt && !settleAmountValid.value) {
+      try { newWindow.close() } catch (_) {}
+      toast.add({
+        title: '请填写转账积分',
+        description: `须在 ${taskRewardMin.value}~${taskRewardMax.value} 之间的整数`,
+        color: 'orange'
+      })
+      return
+    }
+    const reward = isRangeReward.value && settleAmountValid.value
+      ? parseInt(String(settleAmountInput.value), 10)
+      : getFinalReward(task.value)
     
     // 并行获取创建者/参与者钱包地址（更快，也更不容易被弹窗策略影响）
     const [creatorAddress, claimerAddress] = await Promise.all([
@@ -1878,13 +1987,55 @@ const handleTransferToSemi = async () => {
   }
 }
 
+const resolveSettleAmountOption = (): { amount?: number } | undefined => {
+  if (!isRangeReward.value) return undefined
+  const n = parseInt(String(settleAmountInput.value), 10)
+  if (!Number.isInteger(n)) return undefined
+  return { amount: n }
+}
+
+const handleConfirmDbPayout = async () => {
+  if (isRangeReward.value && !settleAmountValid.value) {
+    toast.add({
+      title: '请填写最终积分',
+      description: `须在 ${taskRewardMin.value}~${taskRewardMax.value} 之间的整数`,
+      color: 'orange'
+    })
+    return
+  }
+  isMarkingTransfer.value = true
+  try {
+    const baseUrl = getApiBaseUrl()
+    const result = await markTransferCompleted(task.value.id, baseUrl, resolveSettleAmountOption())
+    if (result.success) {
+      toast.add({ title: '已发放', description: result.message, color: 'green' })
+      if (result.data?.transferredAt) task.value.transferredAt = result.data.transferredAt
+      if (result.data?.reward != null) task.value.reward = result.data.reward
+    } else {
+      toast.add({ title: '发放失败', description: result.message, color: 'red' })
+    }
+  } catch (e) {
+    toast.add({ title: '发放失败', description: '网络错误，请稍后重试', color: 'red' })
+  } finally {
+    isMarkingTransfer.value = false
+  }
+}
+
 // 标记转账完成
 const handleMarkTransferCompleted = async () => {
+  if (isRangeReward.value && !settleAmountValid.value) {
+    toast.add({
+      title: '请填写转账积分',
+      description: `须在 ${taskRewardMin.value}~${taskRewardMax.value} 之间的整数`,
+      color: 'orange'
+    })
+    return
+  }
   isMarkingTransfer.value = true
   
   try {
     const baseUrl = getApiBaseUrl()
-    const result = await markTransferCompleted(task.value.id, baseUrl)
+    const result = await markTransferCompleted(task.value.id, baseUrl, resolveSettleAmountOption())
     
     if (result.success) {
       toast.add({

@@ -96,7 +96,7 @@ export async function creditTaskReward(params: {
     amount: amount.toFixed(2),
     kind: 'task_reward',
     task_id: params.taskId,
-    note: 'task approve mint',
+    note: 'task settle mint',
   })
 
   if (insertError) {
