@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { authenticate } from '../middleware/auth'
-import { requireCommunityMember, requireSuperAdmin, requireCommunityAdmin } from '../middleware/communityAdmin'
+import { requireCommunityMember, requireSuperAdmin, requireCommunityAdmin, requireEventPublisher } from '../middleware/communityAdmin'
 import * as c from '../controllers/communityEventsController'
 
 const router = Router()
@@ -12,7 +12,7 @@ router.delete('/:communityId/calendar-tags/:tagId', authenticate, requireCommuni
 
 router.get('/:communityId/events/calendar', authenticate, requireCommunityMember, c.listEventsCalendar)
 router.get('/:communityId/events', authenticate, requireCommunityMember, c.listEvents)
-router.post('/:communityId/events', authenticate, requireCommunityAdmin, c.createEvent)
+router.post('/:communityId/events', authenticate, requireEventPublisher, c.createEvent)
 router.get('/:communityId/events/:eventId', authenticate, requireCommunityMember, c.getEvent)
 router.delete('/:communityId/events/:eventId', authenticate, requireCommunityAdmin, c.deleteEvent)
 router.patch('/:communityId/events/:eventId/pin', authenticate, requireCommunityAdmin, c.pinEvent)

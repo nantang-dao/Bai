@@ -18,6 +18,12 @@ import communityEventsRouter from './routes/communityEvents'
 import myPaymentsRouter from './routes/myPayments'
 import myParticipationsRouter from './routes/myParticipations'
 import myPublicationsRouter from './routes/myPublications'
+import billsRouter from './routes/bills'
+import paymentOrdersRouter from './routes/paymentOrders'
+import communityBillingRouter from './routes/communityBilling'
+import billingAdminRouter from './routes/billingAdmin'
+import billingReturnRouter from './routes/billingReturn'
+import { startBillingScheduler } from './services/billing/scheduler'
 import { authenticate } from './middleware/auth'
 import { getTransactions } from './controllers/transactionsController'
 import { getAllowedFrontendOrigins } from './utils/frontendOrigins'
@@ -87,6 +93,11 @@ app.use('/api/community-events', communityEventsRouter) // 社区活动
 app.use('/api/my-payments', myPaymentsRouter) // 我的待付款款项
 app.use('/api/my-participations', myParticipationsRouter) // 我报名的活动
 app.use('/api/my-publications', myPublicationsRouter) // 我发布的活动
+app.use('/api/bills', billsRouter) // 账单/购物车/结算/履约/退款
+app.use('/api/payment-orders', paymentOrdersRouter) // 支付单查询/验证/继续付款
+app.use('/api/communities', communityBillingRouter) // 社区抽成设置/代币配置（仅总管理员）
+app.use('/api/admin', billingAdminRouter) // 平台超管：代币白名单/异常队列
+app.use('/api/billing', billingReturnRouter) // SEMI 回跳（无鉴权，HMAC 验签 + state 防重放）
 app.get('/api/transactions', authenticate, getTransactions) // 链上转账记录查询
 
 
@@ -95,4 +106,6 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Server is running on http://0.0.0.0:${PORT}`)
   console.log(`📝 API endpoints available at http://localhost:${PORT}/api`)
   console.log(`🌍 Environment: ${nodeEnv}`)
+  // 账单域定时任务（PRD §17 P5）：扫链兜底 / reorg 复查 / 过期预占回收
+  startBillingScheduler()
 })

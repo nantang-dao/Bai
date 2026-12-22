@@ -68,14 +68,16 @@
 
         <div class="mt-6 whitespace-pre-wrap text-text-body leading-relaxed">{{ listing.description }}</div>
 
-        <!-- 买家：预订 -->
+        <!-- 买家：加入购物车 / 立即购买（均走账单结算，PRD §12.1、§15） -->
         <div v-if="showBuy" class="mt-8 space-y-3">
-          <PixelButton variant="warning" block @click="confirmBuyOpen = true">购买（锁单）</PixelButton>
+          <PixelButton variant="primary" block :disabled="addingToCart" @click="addToCart">
+            {{ addingToCart ? '加入中…' : '加入购物车' }}
+          </PixelButton>
+          <PixelButton variant="warning" block :disabled="addingToCart" @click="buyNow">立即购买</PixelButton>
         </div>
 
-        <!-- 卖家：锁单 / 成交 -->
+        <!-- 卖家：取消锁单（P6 起成交由链上对账自动触发下架） -->
         <div v-if="isSeller && listing.status === 'locked'" class="mt-8 space-y-3">
-          <PixelButton variant="primary" block @click="doConfirmSold">确认收款并下架</PixelButton>
           <PixelButton variant="secondary" block @click="doCancelLock">取消锁单，重新上架</PixelButton>
         </div>
 
@@ -128,26 +130,6 @@
         </section>
       </div>
     </template>
-
-    <!-- 确认购买 -->
-    <Teleport to="body">
-      <div
-        v-if="confirmBuyOpen"
-        class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4"
-        @click.self="confirmBuyOpen = false"
-      >
-        <div class="bg-card rounded-3xl p-6 max-w-sm w-full shadow-soft-lg">
-          <h3 class="text-lg font-bold mb-2">确认预订</h3>
-          <p class="text-sm text-text-body mb-4">
-            预订后商品将显示「已预订」，随后将打开 Semi 转账页，已填入卖家钱包地址、金额及备注（商品名与购买日期）。
-          </p>
-          <div class="flex gap-3">
-            <PixelButton variant="secondary" block @click="confirmBuyOpen = false">取消</PixelButton>
-            <PixelButton variant="primary" block :disabled="locking" @click="doLockAndPay">确认</PixelButton>
-          </div>
-        </div>
-      </div>
-    </Teleport>
   </div>
 </template>
 
@@ -157,9 +139,6 @@ import { useRoute, useRouter } from 'vue-router'
 import PixelButton from '~/components/pixel/PixelButton.vue'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
 import {
-  buildSemiTransferUrl,
-  getApiBaseUrl,
-  getWalletAddressByUserId,
   type MarketplaceListing,
   type MarketplaceReviewItem
 } from '~/utils/api'
@@ -178,11 +157,12 @@ const communityId = computed(() => route.params.id as string)
 const listingId = computed(() => route.params.listingId as string)
 
 const loading = ref(true)
+// 账单系统未开启时隐藏购买入口
+const billingEnabled = ref(false)
 const listing = ref<MarketplaceListing | null>(null)
 const existingReview = ref<{ rating: number; content: string } | null>(null)
 const imgIndex = ref(0)
-const confirmBuyOpen = ref(false)
-const locking = ref(false)
+const addingToCart = ref(false)
 
 const communityReviews = ref<MarketplaceReviewItem[]>([])
 const communityReviewsLoading = ref(false)
@@ -196,6 +176,7 @@ const gallery = computed(() => listing.value?.imageUrls || [])
 const isSeller = computed(() => listing.value?.sellerId === userStore.user?.id)
 const isBuyer = computed(() => listing.value?.buyerId === userStore.user?.id)
 const showBuy = computed(() => {
+  if (!billingEnabled.value) return false
   const u = userStore.user?.id
   if (!u || !listing.value) return false
   if (listing.value.status !== 'active') return false
@@ -210,7 +191,12 @@ function formatPrice(p: number) {
 async function load() {
   loading.value = true
   try {
-    const { listing: l, review } = await api.getMarketplaceListing(communityId.value, listingId.value)
+    const [res, community] = await Promise.all([
+      api.getMarketplaceListing(communityId.value, listingId.value),
+      getCommunityById(communityId.value).catch(() => null)
+    ])
+    billingEnabled.value = community?.billingEnabled === true
+    const { listing: l, review } = res
     listing.value = l as MarketplaceListing
     if (review && (review as { rating?: number }).rating != null) {
       existingReview.value = {
@@ -240,129 +226,48 @@ async function loadReviews() {
   }
 }
 
-async function doLockAndPay() {
-  if (!listing.value) return
-  locking.value = true
-
-  const newWindow = window.open('about:blank', '_blank')
-  if (!newWindow) {
-    toast.add({
-      title: '无法打开转账页面',
-      description: '浏览器阻止了弹窗，请允许弹窗后重试',
-      color: 'orange'
-    })
-    locking.value = false
-    return
-  }
-
+/** 加入购物车（PRD §12.1）：走账单系统，加入后可长期挂单 */
+async function addToCart() {
+  if (!listing.value || addingToCart.value) return
+  addingToCart.value = true
   try {
-    newWindow.document.title = '正在跳转…'
-    newWindow.document.body.innerHTML = `
-      <div style="font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial; padding: 24px; color: #111;">
-        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">正在跳转到 Semi…</div>
-        <div style="font-size: 13px; color: #555;">请稍候，如果没有自动跳转请返回重试。</div>
-      </div>
-    `
-  } catch {
-    /* 部分浏览器不允许写 about:blank */
-  }
-
-  try {
-    await api.lockMarketplaceListing(communityId.value, listing.value.id)
-    confirmBuyOpen.value = false
-
-    const config = useRuntimeConfig()
-    const semiAppUrl = String(config.public.semiAppUrl || '').trim()
-    if (!semiAppUrl) {
-      try {
-        newWindow.close()
-      } catch {
-        /* ignore */
-      }
-      toast.add({
-        title: '未配置 Semi 转账入口',
-        description: '请在 .env 中设置 NUXT_PUBLIC_SEMI_APP_URL（与任务转账相同的 Semi 前端基址）',
-        color: 'orange'
-      })
-      await load()
-      return
-    }
-
-    const baseUrl = getApiBaseUrl()
-    const sellerId = listing.value.sellerId
-    const sellerAddress = await getWalletAddressByUserId(sellerId, baseUrl)
-    if (!sellerAddress) {
-      try {
-        newWindow.close()
-      } catch {
-        /* ignore */
-      }
-      toast.add({
-        title: '无法跳转转账',
-        description: '卖家未绑定链上钱包地址',
-        color: 'orange'
-      })
-      await load()
-      return
-    }
-
-    const amount = String(listing.value.price)
-    const now = new Date()
-    const y = now.getFullYear()
-    const mo = String(now.getMonth() + 1).padStart(2, '0')
-    const da = String(now.getDate()).padStart(2, '0')
-    const hh = String(now.getHours()).padStart(2, '0')
-    const mi = String(now.getMinutes()).padStart(2, '0')
-    const purchaseDate = `${y}-${mo}-${da}`
-    const shortTime = `${mo}${da}-${hh}:${mi}`
-    const title = (listing.value.title || '商品').trim()
-    const memo = `商城：《${title}》${shortTime}`.slice(0, 32)
-    const metadata = JSON.stringify({
-      type: 'marketplace',
-      listingId: listing.value.id,
-      title,
-      purchaseDate,
-      remark: `${title} · 购买日 ${purchaseDate}`
+    const bill = await api.getCurrentBill(communityId.value)
+    await api.addBillItem(bill.bill.id, {
+      itemType: 'marketplace_listing',
+      refId: listing.value.id,
     })
-
-    const transferUrl = buildSemiTransferUrl(sellerAddress, amount, {
-      semiAppUrl,
-      memo,
-      metadata
-    })
-
-    try {
-      newWindow.location.href = transferUrl
-    } catch {
-      window.open(transferUrl, '_blank')
-    }
-
+    toast.add({ title: '已加入购物车', description: '可继续挑选或前往购物车结算' })
+    router.push(`/community/${communityId.value}/cart`)
+  } catch (e) {
     toast.add({
-      title: '已预订并打开 Semi 转账',
-      description: '请核对收款地址与金额后完成付款',
-      color: 'green'
+      title: '加入购物车失败',
+      description: (e as Error).message || '请稍后重试',
+      color: 'red'
     })
-    await load()
-  } catch (e: any) {
-    try {
-      newWindow.close()
-    } catch {
-      /* ignore */
-    }
-    toast.add({ title: e?.message || '锁单失败', color: 'red' })
   } finally {
-    locking.value = false
+    addingToCart.value = false
   }
 }
 
-async function doConfirmSold() {
-  if (!listing.value) return
+/** 立即购买（PRD §15 `checkout?direct=true`）：加购后直跳结算页并自动发起付款 */
+async function buyNow() {
+  if (!listing.value || addingToCart.value) return
+  addingToCart.value = true
   try {
-    await api.confirmMarketplaceSold(communityId.value, listing.value.id)
-    toast.add({ title: '已标记为售出', color: 'green' })
-    await load()
-  } catch (e: any) {
-    toast.add({ title: e?.message || '操作失败', color: 'red' })
+    const bill = await api.getCurrentBill(communityId.value)
+    await api.addBillItem(bill.bill.id, {
+      itemType: 'marketplace_listing',
+      refId: listing.value.id,
+    })
+    router.push(`/community/${communityId.value}/checkout?direct=true`)
+  } catch (e) {
+    toast.add({
+      title: '立即购买失败',
+      description: (e as Error).message || '请稍后重试',
+      color: 'red'
+    })
+  } finally {
+    addingToCart.value = false
   }
 }
 

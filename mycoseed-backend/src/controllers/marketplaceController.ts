@@ -4,6 +4,40 @@ import { supabase } from '../services/supabase'
 import { AuthRequest } from '../middleware/auth'
 import { ensureDefaultMarketplaceTags } from '../services/marketplaceSeed'
 import { getMemberRole } from '../middleware/communityAdmin'
+import { loadCommunityTokenSettings } from '../services/billing/bills'
+import { parseUnits } from '../services/billing/semiLink'
+
+/** 无规格商品统一走 1 个 is_default 规格；库存 1（一件商品对应一次成交，PRD §7.1） */
+async function ensureDefaultVariant(listingId: string, communityId: string, price: number): Promise<void> {
+    const token = await loadCommunityTokenSettings(communityId)
+    const decimals = token?.decimals ?? 18
+    const variantPrice = parseUnits(String(price), decimals).toString()
+
+    const { data: existing } = await supabase
+        .from('listing_variants')
+        .select('id')
+        .eq('listing_id', listingId)
+        .eq('is_default', true)
+        .maybeSingle()
+
+    if (existing?.id) {
+        const { error } = await supabase
+            .from('listing_variants')
+            .update({ price: variantPrice })
+            .eq('id', existing.id)
+        if (error) console.error('[ensureDefaultVariant] update error:', error)
+        return
+    }
+
+    const { error } = await supabase.from('listing_variants').insert({
+        listing_id: listingId,
+        name: '',
+        price: variantPrice,
+        stock: 1,
+        is_default: true,
+    })
+    if (error) console.error('[ensureDefaultVariant] insert error:', error)
+}
 
 function isUuid(s: string) {
     return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s)
@@ -383,6 +417,7 @@ export const createListing = async (req: AuthRequest, res: Response) => {
         if (insErr) throw insErr
 
         const lid = inserted.id
+        await ensureDefaultVariant(lid, communityId, p)
         const imgRows = urls.slice(0, 3).map((url, i) => ({
             listing_id: lid,
             sort_order: i,
@@ -442,6 +477,8 @@ export const updateListing = async (req: AuthRequest, res: Response) => {
             const { error } = await supabase.from('community_marketplace_listings').update(patch).eq('id', listingId)
             if (error) throw error
         }
+        // 改价后同步默认规格价格，否则结算仍按旧价（PRD §7.1 价格下沉到规格层）
+        if (patch.price != null) await ensureDefaultVariant(listingId, communityId, Number(patch.price))
 
         if (Array.isArray(imageUrls)) {
             const urls = imageUrls.filter((u: any) => typeof u === 'string').slice(0, 3)
@@ -504,59 +541,22 @@ export const withdrawListing = async (req: AuthRequest, res: Response) => {
     }
 }
 
-/** POST .../listings/:listingId/lock */
-export const lockListing = async (req: AuthRequest, res: Response) => {
-    try {
-        const communityId = req.params.communityId
-        const listingId = req.params.listingId
-        const buyerId = req.user!.id
-
-        const { data: cur } = await supabase
-            .from('community_marketplace_listings')
-            .select('seller_id, status, community_id')
-            .eq('id', listingId)
-            .eq('community_id', communityId)
-            .maybeSingle()
-        if (!cur) return res.status(404).json({ result: 'error', message: '商品不存在' })
-        if (cur.seller_id === buyerId) return res.status(400).json({ result: 'error', message: '不能购买自己的商品' })
-        if (cur.status !== 'active') return res.status(400).json({ result: 'error', message: '商品不可预订' })
-
-        const { data: updated, error } = await supabase
-            .from('community_marketplace_listings')
-            .update({
-                status: 'locked',
-                buyer_id: buyerId,
-                locked_at: new Date().toISOString(),
-            })
-            .eq('id', listingId)
-            .eq('status', 'active')
-            .select('id')
-            .maybeSingle()
-        if (error) throw error
-        if (!updated) return res.status(409).json({ result: 'error', message: '商品已被预订' })
-
-        res.json({ ok: true })
-    } catch (e: any) {
-        console.error(e)
-        res.status(500).json({ result: 'error', message: e.message || 'Internal error' })
-    }
-}
-
-/** POST .../listings/:listingId/confirm-sold */
+/**
+ * POST .../listings/:listingId/confirm-sold
+ * P6 起成交由链上对账自动触发（billing sideEffects），此端点仅作**平台超管应急兜底**（PRD §14）。
+ */
 export const confirmSold = async (req: AuthRequest, res: Response) => {
     try {
         const communityId = req.params.communityId
         const listingId = req.params.listingId
-        const userId = req.user!.id
 
         const { data: cur } = await supabase
             .from('community_marketplace_listings')
-            .select('seller_id, status')
+            .select('status')
             .eq('id', listingId)
             .eq('community_id', communityId)
             .maybeSingle()
         if (!cur) return res.status(404).json({ result: 'error', message: '商品不存在' })
-        if (cur.seller_id !== userId) return res.status(403).json({ result: 'error', message: '仅卖家可操作' })
         if (cur.status !== 'locked') return res.status(400).json({ result: 'error', message: '当前状态不可确认收款' })
 
         await supabase

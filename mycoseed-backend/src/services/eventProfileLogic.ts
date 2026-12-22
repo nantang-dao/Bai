@@ -1,9 +1,4 @@
-import {
-  computeEventPaymentStatus,
-  priceToExpectedWei,
-  sumActualPayments,
-  type EventPaymentStatus,
-} from './pendingPaymentsLogic'
+import type { EventPaymentStatus } from './pendingPaymentsLogic'
 
 export type EventParticipationItem = {
   participationId: string
@@ -31,17 +26,17 @@ type ParticipationRow = {
   occurrence_id: string
   option_id: string | null
   created_at: string
+  payment_status: string | null
 }
 
 /** 批量解析用户报名的活动（含付款状态），按活动去重保留最早报名记录 */
 export async function buildParticipatedEvents(
   supabase: { from: (table: string) => any },
-  userId: string,
-  walletLower: string
+  userId: string
 ): Promise<EventParticipationItem[]> {
   const { data: participations, error: pErr } = await supabase
     .from('community_event_participations')
-    .select('id, occurrence_id, option_id, created_at')
+    .select('id, occurrence_id, option_id, created_at, payment_status')
     .eq('user_id', userId)
     .eq('status', 'registered')
     .order('created_at', { ascending: false })
@@ -89,19 +84,6 @@ export async function buildParticipatedEvents(
     if (price > prev) maxPriceByEvent.set(eid, price)
   }
 
-  const { data: eventTxs } = await supabase
-    .from('transactions')
-    .select('event_id, sender_address, actual_amount, amount')
-    .in('event_id', eventIds)
-
-  const txsByEvent = new Map<string, { event_id?: string; sender_address?: string | null; actual_amount?: string | number | null; amount?: string | number | null }[]>()
-  for (const tx of eventTxs || []) {
-    const eid = (tx as { event_id: string }).event_id
-    if (!eid) continue
-    if (!txsByEvent.has(eid)) txsByEvent.set(eid, [])
-    txsByEvent.get(eid)!.push(tx as { event_id?: string; sender_address?: string | null; actual_amount?: string | number | null; amount?: string | number | null })
-  }
-
   const seenEventIds = new Set<string>()
   const items: EventParticipationItem[] = []
 
@@ -130,12 +112,10 @@ export async function buildParticipatedEvents(
     let paymentStatus: EventParticipationItem['paymentStatus'] = 'free'
     let amount: string | null = null
 
+    // P6 起付款态来自链上对账（participations.payment_status），不再按钱包累加推算
     if (expectedPrice && expectedPrice > 0) {
       amount = String(expectedPrice)
-      const expectedWei = priceToExpectedWei(expectedPrice)
-      const eventTxList = txsByEvent.get(eventId) || []
-      const actualWei = walletLower ? sumActualPayments(eventTxList, walletLower) : 0n
-      paymentStatus = computeEventPaymentStatus(expectedWei, actualWei)
+      paymentStatus = p.payment_status === 'paid' ? 'paid' : 'pending'
     }
 
     items.push({

@@ -54,6 +54,9 @@
           <PixelButton variant="warning" block @click="openRegisterModal">
             {{ needsOption ? '选择子选项并报名' : '报名' }}
           </PixelButton>
+          <PixelButton variant="primary" block :disabled="addingToCart" @click="addOccurrenceToCart">
+            {{ addingToCart ? '加入中…' : '加入购物车' }}
+          </PixelButton>
         </div>
 
         <div v-if="myOccIds.size" class="text-sm text-text-body space-y-1">
@@ -111,25 +114,19 @@
                         </div>
                         <template v-if="row.cells[o.id].price > 0 && row.user?.id">
                           <span
-                            v-if="paymentMap[row.user.id]?.status === 'paid'"
+                            v-if="isPaid(o.id, row.user.id)"
                             class="text-[10px] text-green-600"
                           >
-                            💰已付 {{ weiToToken(paymentMap[row.user.id]?.amount) }}
-                          </span>
-                          <span
-                            v-else-if="paymentMap[row.user.id]?.status === 'partial'"
-                            class="text-[10px] text-orange-500"
-                          >
-                            💰{{ weiToToken(paymentMap[row.user.id]?.amount) }}/{{ row.cells[o.id].price }}
+                            💰已付 {{ row.cells[o.id].price }}
                           </span>
                           <span v-else class="text-[10px] text-orange-500">
                             💰待付 {{ row.cells[o.id].price }}
                           </span>
                           <button
-                            v-if="row.user.id === userStore.user?.id && paymentMap[row.user.id]?.status !== 'paid'"
+                            v-if="row.user.id === userStore.user?.id && !isPaid(o.id, row.user.id)"
                             type="button"
                             class="text-[10px] px-1.5 py-0.5 rounded bg-primary text-white mt-0.5"
-                            @click="retryPayment({ userId: row.user.id, optionTitle: row.cells[o.id].optionTitle })"
+                            @click="goToCart"
                           >
                             去付款
                           </button>
@@ -158,16 +155,10 @@
                 <span v-if="p.optionTitle" class="text-xs px-1.5 py-0.5 rounded bg-input-bg">{{ p.optionTitle }}</span>
                 <template v-if="detail.event.options?.some((o: any) => o.price > 0)">
                   <span
-                    v-if="paymentMap[p.userId]?.status === 'paid'"
+                    v-if="isPaid(p.occurrenceId, p.userId)"
                     class="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700"
                   >
-                    已付 {{ weiToToken(paymentMap[p.userId]?.amount) }} 积分
-                  </span>
-                  <span
-                    v-else-if="paymentMap[p.userId]?.status === 'partial'"
-                    class="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700"
-                  >
-                    已付 {{ weiToToken(paymentMap[p.userId]?.amount) }} / 预期 {{ getMyExpectedPrice(p) }} 积分
+                    已付 {{ getMyExpectedPrice(p) }} 积分
                   </span>
                   <span
                     v-else
@@ -176,10 +167,10 @@
                     待付 {{ getMyExpectedPrice(p) }} 积分
                   </span>
                   <button
-                    v-if="p.userId === userStore.user?.id && paymentMap[p.userId]?.status !== 'paid'"
+                    v-if="p.userId === userStore.user?.id && !isPaid(p.occurrenceId, p.userId)"
                     type="button"
                     class="text-xs px-2 py-0.5 rounded bg-primary text-white"
-                    @click="retryPayment(p)"
+                    @click="goToCart"
                   >
                     去付款
                   </button>
@@ -187,19 +178,6 @@
               </div>
               <p v-if="p.remark" class="mt-1 text-text-placeholder text-xs">备注：{{ p.remark }}</p>
               <p class="text-xs text-text-placeholder mt-1">{{ fmt(p.createdAt) }}</p>
-              <p
-                v-if="paymentMap[p.userId]?.txHash"
-                class="text-xs text-primary mt-1"
-              >
-                <a
-                  :href="`https://optimistic.etherscan.io/tx/${paymentMap[p.userId].txHash}`"
-                  target="_blank"
-                  rel="noopener"
-                  class="underline"
-                >
-                  查看交易
-                </a>
-              </p>
             </li>
           </ul>
         </section>
@@ -214,7 +192,7 @@
       >
         <div class="bg-card rounded-3xl p-6 max-w-sm w-full">
           <p class="text-text-body mb-4">
-            确认报名后将打开 Semi 钱包付款（金额为 0 时跳过）。款项转入活动公示的收款地址，而非发布人个人钱包。
+            确认报名后将加入购物车，请在购物车中完成付款（金额为 0 时直接报名成功）。
           </p>
           <div class="flex gap-2">
             <PixelButton variant="secondary" block @click="confirmReg = false">取消</PixelButton>
@@ -263,9 +241,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PixelButton from '~/components/pixel/PixelButton.vue'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
-import { buildSemiTransferUrl } from '~/utils/api'
-import { weiToToken } from '~/utils/display'
 import { useCommunityStore } from '~/stores/community'
+import { getCommunityById } from '~/utils/api'
 
 definePageMeta({ layout: 'default', middleware: 'auth' })
 
@@ -283,14 +260,15 @@ const eventId = computed(() => route.params.eventId as string)
 
 const loading = ref(true)
 const detail = ref<any>(null)
+// 账单系统未开启时隐藏报名入口
+const billingEnabled = ref(false)
 
 const confirmReg = ref(false)
 const pickOptOpen = ref(false)
 const selectedOpt = ref('')
 const remarkInput = ref('')
 const regLoading = ref(false)
-const eventTransactions = ref<any[]>([])
-const userWalletCache = ref<Record<string, string>>({}) // userId -> wallet address
+const addingToCart = ref(false)
 
 const isAdmin = computed(() => {
   const r = communityStore.currentCommunity?.myRole
@@ -326,6 +304,7 @@ const allEnded = computed(() => {
 })
 
 const canRegister = computed(() => {
+  if (!billingEnabled.value) return false
   if (!detail.value?.registrationOpen || allEnded.value) return false
   const uid = userStore.user?.id
   if (!uid || !registerOccId.value) return false
@@ -342,50 +321,17 @@ const myOccIds = computed(() => {
   return s
 })
 
-// 付款状态映射：userId -> { status, amount, txHash }
-const paymentMap = computed(() => {
-  const map: Record<string, { status: 'paid' | 'partial' | 'pending'; amount: string; txHash: string }> = {}
-  if (!detail.value) return map
+// 付款态来自链上对账（participations.payment_status），不再按钱包累加推算
+function isPaid(occurrenceId: string, userId: string): boolean {
+  const p = detail.value?.participations?.find(
+    (x: any) => x.occurrenceId === occurrenceId && x.userId === userId
+  )
+  return p?.paymentStatus === 'paid'
+}
 
-  const hasPaidOptions = detail.value.event.options?.some((o: any) => o.price > 0)
-  if (!hasPaidOptions) return map
-
-  // 构建 wallet -> userId 反向映射
-  const walletToUser: Record<string, string> = {}
-  for (const [uid, wallet] of Object.entries(userWalletCache.value)) {
-    if (wallet) walletToUser[wallet.toLowerCase()] = uid
-  }
-
-  // 匹配交易到用户（累加同一用户的多笔交易）
-  for (const tx of eventTransactions.value) {
-    const sender = tx.sender_address?.toLowerCase()
-    if (!sender) continue
-
-    const userId = walletToUser[sender]
-    if (!userId) continue
-
-    // 使用 BigInt 进行精确比较，避免 Number 精度丢失
-    const actualAmount = BigInt(tx.actual_amount || tx.amount || '0')
-    const expectedAmount = BigInt(tx.expected_amount || '0')
-
-    // 累加同一用户的实际付款金额
-    const prevAmount = map[userId] ? BigInt(map[userId].amount) : 0n
-    const totalActual = prevAmount + actualAmount
-
-    let status: 'paid' | 'partial' | 'pending' = 'paid'
-    if (expectedAmount > 0n && totalActual < expectedAmount) {
-      status = 'partial'
-    }
-
-    map[userId] = {
-      status,
-      amount: totalActual.toString(),
-      txHash: tx.tx_hash,
-    }
-  }
-
-  return map
-})
+function goToCart() {
+  router.push(`/community/${communityId.value}/cart`)
+}
 
 function fmt(iso: string) {
   return new Date(iso).toLocaleString('zh-CN')
@@ -410,35 +356,6 @@ function getMyExpectedPrice(p: any): number {
   return getExpectedPrice(p.optionTitle)
 }
 
-function retryPayment(p: any) {
-  if (!detail.value) return
-  const config = useRuntimeConfig()
-  const semiAppUrl = String(config.public.semiAppUrl || '').trim()
-  if (!semiAppUrl) {
-    toast.add({ title: '未配置 Semi 钱包地址', color: 'orange' })
-    return
-  }
-  const payTo = detail.value.event.paymentAddress
-  if (!payTo) {
-    toast.add({ title: '活动未配置收款地址', color: 'orange' })
-    return
-  }
-  const price = getMyExpectedPrice(p)
-  if (price <= 0) {
-    toast.add({ title: '无法获取付款金额', color: 'orange' })
-    return
-  }
-  const title = detail.value.event.title
-  const memo = `活动：《${title}》`.slice(0, 32)
-  const url = buildSemiTransferUrl(payTo, String(price), {
-    semiAppUrl,
-    memo,
-    pool_uuid: detail.value.event.id,
-    task_uuid: detail.value.event.id,
-  })
-  window.open(url, '_blank')
-}
-
 function occLabel(occurrenceId: string) {
   const o = detail.value?.event.occurrences.find((x: any) => x.id === occurrenceId)
   if (!o) return occurrenceId.slice(0, 8)
@@ -448,27 +365,12 @@ function occLabel(occurrenceId: string) {
 async function load() {
   loading.value = true
   try {
-    detail.value = await api.getCommunityEvent(communityId.value, eventId.value)
-    // 加载活动付款记录
-    try {
-      eventTransactions.value = await api.getEventTransactions(eventId.value)
-    } catch {
-      eventTransactions.value = []
-    }
-    // 加载参与者钱包地址（用于匹配链上付款）
-    if (detail.value?.participations?.length) {
-      const userIds = [...new Set(detail.value.participations.map((p: any) => p.userId))]
-      const walletMap: Record<string, string> = {}
-      await Promise.all(
-        userIds.map(async (uid: string) => {
-          try {
-            const addr = await api.getWalletAddressByUserId(uid)
-            if (addr) walletMap[uid] = addr
-          } catch { /* ignore */ }
-        })
-      )
-      userWalletCache.value = walletMap
-    }
+    const [d, community] = await Promise.all([
+      api.getCommunityEvent(communityId.value, eventId.value),
+      getCommunityById(communityId.value).catch(() => null),
+    ])
+    detail.value = d
+    billingEnabled.value = community?.billingEnabled === true
   } catch (e: any) {
     toast.add({ title: e?.message || '加载失败', color: 'red' })
     detail.value = null
@@ -500,6 +402,25 @@ function afterPickOption() {
   confirmReg.value = true
 }
 
+/** 加入购物车（PRD §12.1）：refId = 场次 ID，票种由后端取默认 */
+async function addOccurrenceToCart() {
+  if (!registerOccId.value || addingToCart.value) return
+  addingToCart.value = true
+  try {
+    const bill = await api.getCurrentBill(communityId.value)
+    await api.addBillItem(bill.bill.id, {
+      itemType: 'event_registration',
+      refId: registerOccId.value,
+    })
+    toast.add({ title: '已加入购物车', description: '可继续挑选或前往购物车结算' })
+    router.push(`/community/${communityId.value}/cart`)
+  } catch (e: any) {
+    toast.add({ title: e?.message || '加入购物车失败', color: 'red' })
+  } finally {
+    addingToCart.value = false
+  }
+}
+
 async function doRegister() {
   if (!detail.value || !registerOccId.value) return
   regLoading.value = true
@@ -510,46 +431,15 @@ async function doRegister() {
       remark: remarkInput.value.trim() || undefined
     })
     confirmReg.value = false
-    toast.add({ title: '报名成功', color: 'green' })
 
-    const price = Number(res.price || 0)
-    if (price > 0) {
-      const newWindow = window.open('about:blank', '_blank')
-      if (!newWindow) {
-        toast.add({ title: '请允许弹窗以打开 Semi 付款', color: 'orange' })
-        await load()
-        return
-      }
-      const config = useRuntimeConfig()
-      const semiAppUrl = String(config.public.semiAppUrl || '').trim()
-      if (!semiAppUrl) {
-        newWindow.close()
-        toast.add({ title: '未配置 NUXT_PUBLIC_SEMI_APP_URL', color: 'orange' })
-        await load()
-        return
-      }
-      const payTo = String(res.paymentAddress || detail.value.event.paymentAddress || '').trim()
-      if (!payTo) {
-        newWindow.close()
-        toast.add({ title: '活动未配置收款地址，无法拉起付款', color: 'orange' })
-        await load()
-        return
-      }
-      const title = detail.value.event.title
-      const now = new Date()
-      const mo = String(now.getMonth() + 1).padStart(2, '0')
-      const da = String(now.getDate()).padStart(2, '0')
-      const hh = String(now.getHours()).padStart(2, '0')
-      const mi = String(now.getMinutes()).padStart(2, '0')
-      const memo = `活动：《${title}》${mo}${da}-${hh}:${mi}`.slice(0, 32)
-      const url = buildSemiTransferUrl(payTo, String(price), {
-        semiAppUrl,
-        memo,
-        pool_uuid: detail.value.event.id,
-        task_uuid: detail.value.event.id,
-      })
-      newWindow.location.href = url
+    // 付费报名：条目已写入当前购物车，跳转结算
+    if (Number(res.price || 0) > 0) {
+      toast.add({ title: '已报名，请在购物车完成付款', color: 'orange' })
+      router.push(`/community/${communityId.value}/cart`)
+      return
     }
+
+    toast.add({ title: '报名成功', color: 'green' })
     await load()
   } catch (e: any) {
     toast.add({ title: e?.message || '报名失败', color: 'red' })

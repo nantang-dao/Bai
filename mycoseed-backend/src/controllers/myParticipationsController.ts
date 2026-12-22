@@ -8,14 +8,7 @@ export const getMyParticipatedEvents = async (req: AuthRequest, res: Response) =
     const user = req.user
     if (!user) return res.status(401).json({ error: '未授权' })
 
-    const { data: userRow } = await supabase
-      .from('users')
-      .select('evm_chain_address')
-      .eq('id', user.id)
-      .maybeSingle()
-
-    const walletLower = userRow?.evm_chain_address?.toLowerCase() || ''
-    const events = await buildParticipatedEvents(supabase, user.id, walletLower)
+    const events = await buildParticipatedEvents(supabase, user.id)
 
     res.json({ events, total: events.length })
   } catch (error: unknown) {
