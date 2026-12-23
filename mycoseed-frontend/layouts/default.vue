@@ -8,21 +8,52 @@
     />
     
     <!-- Mobile Header (Simplified) -->
-    <div class="md:hidden h-14 bg-card border-b border-border flex items-center justify-between sticky top-0 z-50 px-4">
-      <div class="flex items-center gap-2 flex-1 min-w-0">
-        <div class="w-8 h-8 rounded-xl overflow-hidden flex-shrink-0 bg-primary flex items-center justify-center">
+    <div class="md:hidden relative h-14 bg-card border-b border-border flex items-center justify-between sticky top-0 z-50 px-4">
+      <div ref="mobileSwitcherRef" class="flex items-center gap-2 flex-1 min-w-0">
+        <div class="w-8 h-8 rounded-xl overflow-hidden flex-shrink-0 bg-primary flex items-center justify-center" @click="toggleMobileCommunityDropdown">
           <img v-if="mobileCommunityStore.currentCommunity?.avatarUrl" :src="mobileCommunityStore.currentCommunity.avatarUrl" :alt="mobileCommunityStore.currentCommunity?.name" class="w-full h-full object-cover" />
           <img v-else src="/images/icons/myco-seed-logo.svg" alt="MycoSeed" class="w-5 h-5" />
         </div>
-        <div class="flex-1 min-w-0">
+        <button type="button" class="flex-1 min-w-0 text-left" @click="toggleMobileCommunityDropdown">
           <div class="font-medium text-text-title text-base truncate">
             {{ mobileCurrentCommunityName || '未选择社区' }}
           </div>
-          <NuxtLink :to="communitiesPathWithFrom" class="text-sm text-primary font-medium">
+          <span class="text-sm text-primary font-medium">
             切换社区 &gt;
-          </NuxtLink>
-        </div>
+          </span>
+        </button>
       </div>
+
+      <Transition name="dropdown">
+        <div
+          v-if="showMobileCommunityDropdown"
+          class="absolute left-2 right-2 top-full mt-1 z-50 max-h-72 overflow-y-auto bg-card border border-border rounded-xl shadow-lg py-1"
+        >
+          <div v-if="mobileCommunitiesLoading" class="px-4 py-3 text-sm text-text-placeholder">加载中...</div>
+          <template v-else-if="mobileCommunities.length">
+            <button
+              v-for="c in mobileCommunities"
+              :key="c.id"
+              type="button"
+              class="w-full px-4 py-2.5 text-left text-sm hover:bg-input-bg flex items-center gap-2"
+              :class="{ 'bg-input-bg': mobileCommunityStore.currentCommunityId === c.id }"
+              @click="selectMobileCommunity(c.id)"
+            >
+              <div class="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 bg-input-bg">
+                <img v-if="c.avatarUrl" :src="c.avatarUrl" :alt="c.name" class="w-full h-full object-cover" />
+                <PixelAvatar v-else :seed="c.name" size="sm" class="!w-8 !h-8 !rounded-lg" />
+              </div>
+              <span class="truncate font-medium text-text-title">{{ c.name }}</span>
+            </button>
+          </template>
+          <div v-else class="px-4 py-3 text-sm text-text-placeholder">暂无已加入社区</div>
+          <div class="border-t border-border mt-1 pt-1">
+            <NuxtLink :to="communitiesPathWithFrom" class="block px-4 py-2.5 text-sm text-primary font-medium hover:bg-input-bg" @click="showMobileCommunityDropdown = false">
+              前往社区广场
+            </NuxtLink>
+          </div>
+        </div>
+      </Transition>
       
       <div class="flex items-center gap-2 shrink-0">
         <NuxtLink
@@ -82,11 +113,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useCommunityStore } from '~/stores/community'
 import { useUserStore } from '~/stores/user'
 import { useApi } from '~/composables/useApi'
+import type { Community } from '~/utils/api'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
 
 const route = useRoute()
@@ -95,6 +127,45 @@ const mobileUserStore = useUserStore()
 const mobileApi = useApi()
 const currentPage = ref('hub')
 const mobileHasUnread = ref(false)
+
+// 移动端社区切换下拉（私人社区只能从这里进入）
+const mobileSwitcherRef = ref<HTMLElement | null>(null)
+const mobileDropdownEl = ref<HTMLElement | null>(null)
+const showMobileCommunityDropdown = ref(false)
+const mobileCommunities = ref<Community[]>([])
+const mobileCommunitiesLoading = ref(false)
+
+function toggleMobileCommunityDropdown() {
+  showMobileCommunityDropdown.value = !showMobileCommunityDropdown.value
+}
+
+async function loadMobileCommunities() {
+  mobileCommunitiesLoading.value = true
+  try {
+    mobileCommunities.value = await mobileCommunityStore.getAllCommunities()
+  } catch {
+    mobileCommunities.value = []
+  } finally {
+    mobileCommunitiesLoading.value = false
+  }
+}
+
+async function selectMobileCommunity(id: string) {
+  await mobileCommunityStore.setCurrentCommunity(id)
+  showMobileCommunityDropdown.value = false
+}
+
+function onMobileDocumentClick(e: MouseEvent) {
+  if (!showMobileCommunityDropdown.value) return
+  const target = e.target as Node
+  if (mobileSwitcherRef.value?.contains(target)) return
+  if (mobileDropdownEl.value?.contains(target)) return
+  showMobileCommunityDropdown.value = false
+}
+
+watch(showMobileCommunityDropdown, (open) => {
+  if (open) loadMobileCommunities()
+})
 
 const mobileCurrentCommunityName = computed(() => {
   return mobileCommunityStore.currentCommunity?.name || null
@@ -115,6 +186,15 @@ const mallPath = computed(() => {
 onMounted(async () => {
   await mobileCommunityStore.initialize()
   await refreshMobileUnread()
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', onMobileDocumentClick)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('click', onMobileDocumentClick)
+  }
 })
 
 async function refreshMobileUnread() {
