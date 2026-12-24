@@ -263,7 +263,7 @@
     </div>
 
     <!-- 列表 / 日历 悬浮切换 -->
-    <div class="fixed bottom-20 left-0 right-0 z-40 flex justify-center pointer-events-none px-4">
+    <div class="fixed bottom-6 left-60 right-0 z-40 flex justify-center pointer-events-none px-4">
       <div
         class="pointer-events-auto flex rounded-full border border-border bg-card shadow-lg p-1 gap-1"
       >

@@ -74,7 +74,7 @@
     <!-- 底部结算栏 -->
     <div
       v-if="!loading && !billingDisabled && items.length"
-      class="fixed bottom-16 md:bottom-0 left-0 right-0 bg-card border-t border-border px-4 py-3 z-30"
+      class="fixed bottom-0 left-60 right-0 bg-card border-t border-border px-4 py-3 z-30"
     >
       <div class="max-w-2xl mx-auto flex items-center gap-3">
         <div class="flex-1">

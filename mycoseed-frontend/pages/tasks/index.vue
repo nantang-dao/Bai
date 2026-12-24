@@ -1,90 +1,126 @@
 <template>
   <div class="min-h-screen bg-background py-8">
-    <div class="container mx-auto px-6">
-      <!-- 创建任务按钮 -->
-      <div v-if="isAuthenticated && canPublishTask" class="mb-6 flex justify-end gap-2">
+    <div class="w-[calc(100%+3rem)] min-w-0 max-w-none -ml-6 px-2 sm:mx-auto sm:ml-auto sm:w-full sm:max-w-[1536px] sm:px-6">
+      <!-- 页头：标题 + 创建任务 -->
+      <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="min-w-0">
+          <h1 class="text-2xl font-semibold leading-8 text-text-title">任务广场</h1>
+          <p class="mt-0.5 text-[13px] leading-5 text-text-body">发现社区里的好任务，用行动兑换积分与认可</p>
+        </div>
         <PixelButton
+          v-if="isAuthenticated && canPublishTask"
           variant="primary"
+          size="lg"
+          class="ml-auto shrink-0"
           @click="navigateTo('/tasks/create')"
         >
-          <span class="flex items-center gap-1.5 whitespace-nowrap">
-            <span class="text-base">🎯</span>
+          <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
             <span>创建任务</span>
           </span>
         </PixelButton>
       </div>
 
-      <!-- 操作栏 -->
-      <div class="mb-6 flex flex-col sm:flex-row justify-start items-center gap-4">
-        <div class="flex gap-2">
-          <button
-            v-for="tab in statusTabs"
-            :key="tab.id"
-            @click="activeStatusTab = tab.id"
-            :class="[
-              'px-4 py-2 rounded-2xl text-sm font-medium transition-all',
-              activeStatusTab === tab.id
-                ? 'bg-primary text-white shadow-soft'
-                : 'bg-card text-text-body hover:bg-input-bg border border-border'
-            ]"
+      <!-- 统一工具栏：状态分段 + 搜索排序 + 标签筛选 -->
+      <div class="mb-6 rounded-xl border border-border bg-card p-3 shadow-soft sm:p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <!-- 状态分段控件 -->
+          <div
+            class="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[10px] bg-muted p-1 ring-1 ring-inset ring-border"
+            role="group"
+            aria-label="任务状态"
           >
-            {{ tab.label }}
-          </button>
-        </div>
-      </div>
-
-      <!-- 搜索、排序、标签筛选 -->
-      <div class="mb-6 space-y-3">
-        <div class="flex gap-3 items-center">
-          <!-- 搜索框 -->
-          <div class="flex-1 relative">
-            <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-            </svg>
-            <input
-              v-model="searchQuery"
-              type="text"
-              placeholder="搜索任务..."
-              class="w-full h-10 pl-9 pr-4 bg-card border border-border rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
+            <button
+              v-for="tab in statusTabs"
+              :key="tab.id"
+              type="button"
+              :aria-pressed="activeStatusTab === tab.id"
+              @click="activeStatusTab = tab.id"
+              :class="[
+                'inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-all',
+                activeStatusTab === tab.id
+                  ? 'bg-card font-semibold text-primary'
+                  : 'text-text-body hover:text-text-title'
+              ]"
+            >
+              {{ tab.label }}
+            </button>
           </div>
-          <!-- 排序下拉 -->
-          <select
-            v-model="sortBy"
-            class="h-10 px-3 bg-card border border-border rounded-2xl text-sm text-text-body focus:outline-none focus:ring-2 focus:ring-primary/20"
-          >
-            <option value="createdAt">最新发布</option>
-            <option value="deadline">即将截止</option>
-            <option value="reward">积分最高</option>
-          </select>
+
+          <!-- 搜索框 + 排序下拉 -->
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-none">
+            <div class="relative w-full min-w-0 sm:w-[248px] sm:flex-none">
+              <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+              </svg>
+              <input
+                v-model="searchQuery"
+                type="text"
+                placeholder="搜索任务..."
+                class="h-9 w-full rounded-lg border border-border bg-input-bg pl-9 pr-3 text-[13px] text-text-title placeholder:text-text-placeholder transition-colors hover:border-border-strong hover:bg-card focus:border-primary focus:bg-card focus:outline-none focus:ring-[3px] focus:ring-primary/10"
+              />
+            </div>
+            <select
+              v-model="sortBy"
+              aria-label="排序方式"
+              class="h-9 shrink-0 rounded-lg border border-border bg-input-bg px-3 text-[13px] font-medium text-text-body transition-colors hover:border-border-strong hover:bg-card focus:border-primary focus:bg-card focus:outline-none focus:ring-[3px] focus:ring-primary/10"
+            >
+              <option value="createdAt">最新发布</option>
+              <option value="deadline">即将截止</option>
+              <option value="reward">积分最高</option>
+            </select>
+          </div>
         </div>
+
         <!-- 标签筛选 -->
-        <div v-if="availableTags.length > 0" class="flex gap-2 flex-wrap">
-          <button
-            @click="activeTagId = ''"
-            :class="[
-              'px-3 py-1.5 rounded-xl text-xs font-medium transition-all border',
-              !activeTagId
-                ? 'bg-primary text-white border-primary'
-                : 'bg-card text-text-body border-border hover:bg-input-bg'
-            ]"
+        <div
+          v-if="availableTags.length > 0"
+          class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3"
+        >
+          <span class="inline-flex shrink-0 items-center gap-1.5 text-[13px] leading-none text-text-placeholder">
+            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" />
+              <path d="M6.5 6.5h.01" />
+            </svg>
+            <span>标签</span>
+          </span>
+          <div class="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-label="标签筛选">
+            <button
+              type="button"
+              @click="activeTagId = ''"
+              :class="[
+                'inline-flex h-7 items-center rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-all',
+                !activeTagId
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-card text-text-body border-border hover:border-border-strong hover:bg-input-bg hover:text-text-title'
+              ]"
+            >
+              全部标签
+            </button>
+            <button
+              v-for="tag in availableTags"
+              :key="tag.id"
+              type="button"
+              @click="activeTagId = activeTagId === tag.id ? '' : tag.id"
+              :class="[
+                'inline-flex h-7 items-center rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-all',
+                activeTagId === tag.id
+                  ? 'text-white border-transparent'
+                  : 'bg-card text-text-body border-border hover:border-border-strong hover:bg-input-bg hover:text-text-title'
+              ]"
+              :style="activeTagId === tag.id ? { backgroundColor: tag.colorHex, borderColor: tag.colorHex } : {}"
+            >
+              {{ tag.name }}
+            </button>
+          </div>
+          <span
+            v-if="!loading && !hasMore && taskItems.length > 0"
+            class="ml-auto shrink-0 text-xs leading-none text-text-placeholder tabular-nums"
           >
-            全部标签
-          </button>
-          <button
-            v-for="tag in availableTags"
-            :key="tag.id"
-            @click="activeTagId = activeTagId === tag.id ? '' : tag.id"
-            :class="[
-              'px-3 py-1.5 rounded-xl text-xs font-medium transition-all border',
-              activeTagId === tag.id
-                ? 'text-white border-transparent'
-                : 'bg-card text-text-body border-border hover:bg-input-bg'
-            ]"
-            :style="activeTagId === tag.id ? { backgroundColor: tag.colorHex, borderColor: tag.colorHex } : {}"
-          >
-            {{ tag.name }}
-          </button>
+            共 {{ taskItems.length }} 个任务
+          </span>
         </div>
       </div>
 
@@ -100,11 +136,11 @@
           v-for="item in taskItems"
           :key="`task-${item.id}`"
           hover
-          class="cursor-pointer task-card-container"
+          class="cursor-pointer task-card-container w-full min-w-0"
           @click="navigateTo(`/tasks/${item.id}`)"
         >
           <template #header>
-            <div class="flex justify-between items-center gap-2">
+            <div class="flex flex-wrap justify-between items-center gap-2 w-full min-w-0">
               <!-- 左侧：头像 + 名字在上，发布时间在下 -->
               <div class="flex items-start gap-2 min-w-0 flex-1">
                 <div class="flex-shrink-0">
@@ -130,31 +166,31 @@
               <div class="flex-shrink-0">
                 <span
                   v-if="item.status === 'completed' && taskChainMap[item.id]?.length"
-                  class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-xl font-medium"
+                  class="text-xs bg-success-soft text-success px-2 py-1 rounded-xl font-medium"
                 >
                   已转账 {{ weiToToken(taskChainMap[item.id][0]?.actual_amount || taskChainMap[item.id][0]?.amount) || item.reward || 0 }} 积分
                 </span>
                 <span
                   v-else-if="item.status === 'completed' && item._task?.transferredAt && isDbTask(item)"
-                  class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded-xl font-medium"
+                  class="text-xs bg-success-soft text-success px-2 py-1 rounded-xl font-medium"
                 >
                   已到账 {{ formatItemReward(item) }} 积分
                 </span>
                 <span
                   v-else-if="item.status === 'completed' && item._task?.transferredAt"
-                  class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-xl font-medium"
+                  class="text-xs bg-warning-soft text-warning px-2 py-1 rounded-xl font-medium"
                 >
                   已标记转账 {{ formatItemReward(item) }} 积分
                 </span>
                 <span
                   v-else-if="item.status === 'completed' && isDbTask(item)"
-                  class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-xl font-medium"
+                  class="text-xs bg-warning-soft text-warning px-2 py-1 rounded-xl font-medium"
                 >
                   待发放 {{ formatItemReward(item) }} 积分
                 </span>
                 <span
                   v-else-if="item.status === 'completed'"
-                  class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-xl font-medium"
+                  class="text-xs bg-warning-soft text-warning px-2 py-1 rounded-xl font-medium"
                 >
                   待转账 {{ formatItemReward(item) }} 积分
                 </span>
@@ -179,12 +215,12 @@
             </div>
             <!-- 多人任务标签 -->
             <div v-if="Number(item._task?.participantLimit) > 1" class="mt-2 flex gap-2">
-              <span class="text-xs bg-gray-100 text-text-body px-2 py-1 rounded-lg border border-border">多人任务</span>
+              <span class="text-xs bg-muted text-text-body px-2 py-1 rounded-lg border border-border">多人任务</span>
             </div>
           </div>
 
           <template #footer>
-            <div class="flex items-center justify-between w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2 w-full min-w-0">
               <!-- 左侧：积分 -->
               <div class="text-primary font-bold flex items-center gap-1">
                 <div class="w-3 h-3 bg-primary rounded-full"></div>
@@ -194,7 +230,7 @@
               <div class="flex items-center gap-2 flex-shrink-0">
                 <div v-if="item.deadline" class="flex items-center gap-1 text-xs text-text-body">
                   <!-- 灰色极简时钟图标 -->
-                  <svg class="w-3.5 h-3.5 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg class="w-3.5 h-3.5 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <circle cx="12" cy="12" r="10" stroke-width="1.5" stroke="currentColor" fill="none"/>
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6v6l4 2" stroke="currentColor"/>
                   </svg>
@@ -548,6 +584,7 @@ watch(() => route.fullPath, () => {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
 }
 
 .task-card-container :deep(.relative) {

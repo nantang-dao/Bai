@@ -23,7 +23,7 @@
     <!-- Toggle Button (Shared for Mobile/Desktop) -->
     <button 
       @click="toggleSidebar"
-      class="fixed top-20 left-4 z-50 bg-card rounded-2xl shadow-soft p-2 transition-all flex items-center justify-center w-10 h-10 hover:-translate-y-0.5 border border-border"
+      class="fixed top-20 left-4 z-50 bg-card rounded-2xl p-2 transition-colors flex items-center justify-center w-10 h-10 border border-border"
       :class="{ 'hidden': isOpen && isMobile, 'md:flex': true }"
     >
       <span class="text-xl leading-none">{{ isOpen ? '✕' : '🔍' }}</span>

@@ -1,675 +1,1059 @@
 <template>
-  <div class="min-h-screen bg-background py-4 md:py-8">
-    <div class="container mx-auto px-4 md:px-6 max-w-7xl">
-      <!-- 返回按钮 -->
-      <div class="mb-6">
-        <PixelButton
-          @click="navigateTo('/tasks')"
-          variant="secondary"
-          size="sm"
+  <div class="mx-auto w-full max-w-[1120px] pb-8" data-testid="task-detail-page">
+    <!-- Loading State -->
+    <div v-if="loading" class="flex flex-col items-center justify-center py-20 text-sm text-text-body">
+      <svg class="h-6 w-6 animate-spin text-primary" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" opacity="0.2" />
+        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+      </svg>
+      <span class="mt-3 animate-pulse">加载中...</span>
+    </div>
+
+    <!-- 任务详情 -->
+    <template v-else>
+      <!-- 页面头部 -->
+      <div class="mb-5 flex flex-wrap items-start justify-between gap-4" data-testid="task-detail-hero">
+        <div class="min-w-0">
+          <button
+            type="button"
+            data-testid="task-detail-back"
+            class="-ml-1.5 mb-2 inline-flex h-7 items-center gap-1.5 rounded-[7px] px-2 text-[12.5px] font-medium text-text-body transition-colors hover:bg-primary-soft hover:text-primary"
+            @click="navigateTo('/tasks')"
+          >
+            <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.5 19.5 3 12m0 0 7.5-7.5M3 12h18" />
+            </svg>
+            返回任务广场
+          </button>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="text-[23px] font-semibold leading-8 tracking-[0.005em] text-text-title">
+              {{ task.title || '加载中...' }}
+            </h1>
+            <span
+              class="inline-flex h-[26px] items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold"
+              :class="getStatusPillClass(task.status)"
+              data-testid="task-status-badge"
+            >
+              <span class="h-[5px] w-[5px] rounded-full bg-current"></span>
+              {{ getStatusText(task.status) }}
+            </span>
+            <span
+              v-if="task.participantLimit && task.participantLimit > 1"
+              class="inline-flex h-[26px] items-center whitespace-nowrap rounded-full bg-input-bg px-2.5 text-xs font-semibold text-text-body ring-1 ring-inset ring-border"
+            >
+              多人任务
+            </span>
+          </div>
+
+          <p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-5 text-text-body">
+            <span>由 <b class="font-semibold text-text-title">{{ task.creator || '发布者' }}</b> 发布</span>
+            <template v-if="task.communityName">
+              <span class="text-[#C1C8D6]">·</span>
+              <b class="font-semibold text-text-title">{{ task.communityName }}</b>
+            </template>
+            <template v-if="task.createdAt">
+              <span class="text-[#C1C8D6]">·</span>
+              <span>发布于 {{ formatDate(task.createdAt) }}</span>
+            </template>
+          </p>
+        </div>
+
+        <div
+          v-if="canCreatorWithdraw || canCreatorDelete"
+          class="flex shrink-0 items-center gap-2 pt-0 sm:pt-8"
         >
-          ← 返回市集
-        </PixelButton>
+          <button
+            v-if="canCreatorWithdraw"
+            type="button"
+            data-testid="withdraw-task-button"
+            class="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-3 text-[12.5px] font-semibold text-text-title transition-colors hover:border-border-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="loading"
+            @click="handleWithdrawTask"
+          >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+            </svg>
+            撤回
+          </button>
+          <button
+            v-if="canCreatorDelete"
+            type="button"
+            data-testid="delete-task-button"
+            class="inline-flex h-[34px] items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-3 text-[12.5px] font-semibold text-destructive transition-colors hover:border-destructive/30 hover:bg-destructive-soft disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="loading"
+            @click="handleDeleteTask"
+          >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" />
+            </svg>
+            删除
+          </button>
+        </div>
       </div>
 
-      <!-- Loading State -->
-      <div v-if="loading" class="text-center py-12">
-        <div class="text-lg text-text-body animate-pulse">加载中...</div>
-      </div>
-
-      <!-- 任务详情 -->
-      <div v-else class="space-y-4 md:space-y-6">
-        <!-- 任务介绍 -->
-        <PixelCard>
-          <template #header>
-            任务介绍
-          </template>
-          <div class="space-y-4">
-            <div class="flex items-start justify-between gap-4 flex-wrap">
-              <h1 class="font-bold text-xl md:text-2xl text-text-title leading-tight flex-1 min-w-0">
-                {{ task.title || '加载中...' }}
-              </h1>
-              <div class="flex items-center gap-3 flex-wrap">
-                <span class="px-3 py-1.5 bg-primary text-white border border-border rounded-2xl shadow-soft-sm font-bold text-[10px] uppercase">
-                  {{ taskRewardDisplay }} {{ taskRewardSymbol }}
-                </span>
-                <span 
-                  class="px-3 py-1.5 border border-border rounded-2xl shadow-soft-sm font-bold text-[10px] uppercase"
-                  :class="getStatusBadgeClass(task.status)"
-                >
-                  {{ getStatusText(task.status) }}
-                </span>
-                <PixelButton
-                  v-if="canCreatorWithdraw"
-                  variant="secondary"
-                  size="sm"
-                  :disabled="loading"
-                  @click="handleWithdrawTask"
-                >
-                  撤回
-                </PixelButton>
-                <PixelButton
-                  v-if="canCreatorDelete"
-                  variant="danger"
-                  size="sm"
-                  :disabled="loading"
-                  @click="handleDeleteTask"
-                >
-                  删除
-                </PixelButton>
+      <!-- 双栏布局 -->
+      <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <!-- ============ 左列：主内容 ============ -->
+        <div class="flex min-w-0 flex-col gap-4">
+          <!-- 任务描述 -->
+          <section class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-description">
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">任务描述</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">任务目标与完成内容说明</p>
               </div>
             </div>
-            
-            <div class="pt-4 border-t-2 border-black/20">
-              <h3 class="font-bold text-xs uppercase text-text-title mb-2">任务描述</h3>
-              <div class="text-lg text-text-title whitespace-pre-wrap leading-relaxed">{{ task.description }}</div>
-              <!-- 标签 -->
-              <div v-if="task.tags && task.tags.length > 0" class="mt-3 flex gap-1.5 flex-wrap">
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <p class="m-0 whitespace-pre-wrap text-sm leading-6 text-text-title">{{ task.description }}</p>
+              <div v-if="task.tags && task.tags.length > 0" class="mt-4 flex flex-wrap gap-[7px]">
                 <span
                   v-for="tag in task.tags"
                   :key="tag.id"
-                  class="text-xs px-2.5 py-1 rounded-lg text-white font-medium"
-                  :style="{ backgroundColor: tag.colorHex }"
-                >{{ tag.name }}</span>
+                  class="inline-flex h-6 items-center gap-1.5 rounded-[7px] px-2.5 text-[11.5px] font-semibold text-white"
+                  :style="{ backgroundColor: tag.colorHex || '#2563EB' }"
+                >
+                  <span class="h-[5px] w-[5px] rounded-full bg-white/85"></span>
+                  {{ tag.name }}
+                </span>
               </div>
             </div>
-            
-            <div v-if="task.proofConfig" class="pt-4 border-t-2 border-black/20">
-              <h3 class="font-bold text-xs uppercase text-text-title mb-4">提交要求</h3>
-              <div class="space-y-3">
+          </section>
+
+          <!-- 提交要求 -->
+          <section class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-requirements">
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 12.75 11.25 15 15 9.75M21 12c0 1.268-.63 2.39-1.593 3.068a3.745 3.745 0 0 1-1.043 3.296 3.745 3.745 0 0 1-3.296 1.043A3.745 3.745 0 0 1 12 21c-1.268 0-2.39-.63-3.068-1.593a3.746 3.746 0 0 1-3.296-1.043 3.745 3.745 0 0 1-1.043-3.296A3.745 3.745 0 0 1 3 12c0-1.268.63-2.39 1.593-3.068a3.745 3.745 0 0 1 1.043-3.296 3.746 3.746 0 0 1 3.296-1.043A3.746 3.746 0 0 1 12 3c1.268 0 2.39.63 3.068 1.593a3.746 3.746 0 0 1 3.296 1.043 3.746 3.746 0 0 1 1.043 3.296A3.745 3.745 0 0 1 21 12Z" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">提交要求</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">
+                  <template v-if="proofRequirementCount > 0">完成任务后需要提交以下凭证，共 {{ proofRequirementCount }} 项</template>
+                  <template v-else>发布者暂未设置提交凭证要求</template>
+                </p>
+              </div>
+              <span v-if="proofRequirementCount > 0" class="ml-auto inline-flex h-6 shrink-0 items-center rounded-full bg-primary-soft px-2.5 text-[11.5px] font-semibold text-primary">
+                {{ proofRequirementCount }} 项凭证
+              </span>
+            </div>
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <div v-if="task.proofConfig && hasAnyProofConfig(task.proofConfig)" class="flex flex-col gap-2.5">
                 <!-- 照片证据 -->
-                <div v-if="task.proofConfig.photo?.enabled" class="p-3 bg-gray-50 border border-border rounded-2xl shadow-soft-sm">
-                  <div class="flex items-center gap-2 mb-2">
-                    <span class="text-xl">📷</span>
-                    <h4 class="font-bold text-xs uppercase text-text-title">照片证据</h4>
-                  </div>
-                  <div class=" text-base text-text-title space-y-1">
-                    <div>数量要求：{{ task.proofConfig.photo.count }}张</div>
-                    <div v-if="task.proofConfig.photo.requirements" class="mt-2">
-                      <span class="font-bold text-[10px] uppercase text-text-body">要求说明：</span>
-                      <p class="mt-1">{{ task.proofConfig.photo.requirements }}</p>
+                <div v-if="task.proofConfig.photo?.enabled" class="flex items-start gap-3 rounded-[10px] border border-border bg-input-bg px-4 py-3.5" data-testid="proof-req-photo">
+                  <span class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] border border-[#BFDBFE] bg-white text-primary">
+                    <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                      <path d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0ZM18.75 10.5h.008v.008h-.008V10.5Z" />
+                    </svg>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2.5">
+                      <div class="text-[13.5px] font-semibold leading-5 text-text-title">照片证据</div>
+                      <span class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#BFDBFE] bg-white px-2 text-[11.5px] font-semibold text-primary">
+                        需要 {{ task.proofConfig.photo.count }} 张
+                      </span>
                     </div>
+                    <p class="m-0 mt-1 text-[12.5px] leading-[19px] text-text-body">
+                      <span class="text-text-placeholder">要求说明：</span>{{ task.proofConfig.photo.requirements || '请上传清晰的任务照片，确保内容可辨认。' }}
+                    </p>
                   </div>
                 </div>
 
                 <!-- 位置定位 -->
-                <div v-if="task.proofConfig.gps?.enabled" class="p-3 bg-gray-50 border border-border rounded-2xl shadow-soft-sm">
-                  <div class="flex items-center gap-2 mb-2">
-                    <span class="text-xl">📍</span>
-                    <h4 class="font-bold text-xs uppercase text-text-title">位置定位</h4>
+                <div v-if="task.proofConfig.gps?.enabled" class="flex items-start gap-3 rounded-[10px] border border-border bg-input-bg px-4 py-3.5" data-testid="proof-req-gps">
+                  <span class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] border border-[#BFDBFE] bg-white text-primary">
+                    <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                      <path d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                    </svg>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2.5">
+                      <div class="text-[13.5px] font-semibold leading-5 text-text-title">位置定位</div>
+                      <span class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#BFDBFE] bg-white px-2 text-[11.5px] font-semibold text-primary">
+                        需提供位置信息
+                      </span>
+                    </div>
+                    <p class="m-0 mt-1 text-[12.5px] leading-[19px] text-text-body">
+                      <span class="text-text-placeholder">要求说明：</span>提交时需要提供位置信息<template v-if="task.proofConfig.gps.accuracy">（定位精度：{{ formatGpsAccuracy(task.proofConfig.gps.accuracy) }}）</template>。
+                    </p>
                   </div>
-                  <div class="text-sm text-text-body">提交时需要提供位置信息</div>
                 </div>
 
                 <!-- 文字描述 -->
-                <div v-if="task.proofConfig.description?.enabled" class="p-3 bg-gray-50 border border-border rounded-2xl shadow-soft-sm">
-                  <div class="flex items-center gap-2 mb-2">
-                    <span class="text-xl">📝</span>
-                    <h4 class="font-bold text-xs uppercase text-text-title">文字描述</h4>
-                  </div>
-                  <div class=" text-base text-text-title space-y-1">
-                    <div>最少字数：{{ task.proofConfig.description.minWords || 10 }}字</div>
-                    <div v-if="task.proofConfig.description.prompt" class="mt-2">
-                      <span class="font-bold text-[10px] uppercase text-text-body">提示语：</span>
-                      <p class="mt-1">{{ task.proofConfig.description.prompt }}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- 如果没有配置任何提交要求 -->
-                <div v-if="!hasAnyProofConfig(task.proofConfig)" class=" text-base text-text-title/60">
-                  未设置提交要求
-                </div>
-              </div>
-            </div>
-            
-            <div class="pt-4 border-t-2 border-black/20">
-              <div class="space-y-3  text-base">
-                <!-- 第一行：发布者 -->
-                <div class="flex justify-between items-center pb-2 border-b border-black/10">
-                  <span class="text-text-body">发布者:</span>
-                  <span class="text-text-title font-medium">{{ task.creator }}</span>
-                </div>
-                
-                <!-- 预留用户列表（如果指定了用户） -->
-                <div v-if="task.assignedUserIds && task.assignedUserIds.length > 0" class="flex flex-wrap items-center gap-2 pb-2 border-b border-black/10">
-                  <span class="text-text-body">预留用户:</span>
-                  <span
-                    v-for="(assignedUserId, index) in task.assignedUserIds"
-                    :key="assignedUserId"
-                    class="font-medium text-text-title"
-                  >
-                    {{ getUserName(assignedUserId) || '未知用户' }}<span v-if="index < task.assignedUserIds.length - 1">、</span>
+                <div v-if="task.proofConfig.description?.enabled" class="flex items-start gap-3 rounded-[10px] border border-border bg-input-bg px-4 py-3.5" data-testid="proof-req-description">
+                  <span class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] border border-[#BFDBFE] bg-white text-primary">
+                    <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                    </svg>
                   </span>
-                </div>
-                
-                <!-- 结算类型 -->
-                <div class="flex justify-between items-center pb-2 border-b border-black/10" data-testid="settlement-type">
-                  <span class="text-text-body">结算类型:</span>
-                  <span class="text-text-title font-medium">{{ settlementTypeLabel }}</span>
-                </div>
-
-                <!-- 领取者信息 -->
-                <div v-if="task.claimerName" class="flex justify-between items-center pb-2 border-b border-black/10">
-                  <span class="text-text-body">领取者:</span>
-                  <span class="text-text-title font-medium">{{ task.claimerName }}</span>
-                </div>
-                
-                <!-- 时间信息：手机端三行，电脑端一行 -->
-                <div class="flex flex-col md:flex-row md:justify-between md:items-center pb-2 border-b border-black/10 gap-2 md:gap-4">
-                  <!-- 任务开始时间 -->
-                  <div class="flex justify-between md:justify-start md:items-center md:gap-2">
-                    <span class="text-xs md:text-base text-text-body">任务开始时间:</span>
-                    <span class="text-xs md:text-base text-text-title font-medium">
-                      {{ task.startDate ? formatDate(task.startDate) : '未设置' }}
-                    </span>
-                  </div>
-                  <!-- 领取截止时间 -->
-                  <div class="flex justify-between md:justify-start md:items-center md:gap-2">
-                    <span class="text-xs md:text-base text-text-body">领取截止时间:</span>
-                    <span class="text-xs md:text-base text-text-title font-medium">{{ task.deadline ? formatDate(task.deadline) : '未设置' }}</span>
-                  </div>
-                  <!-- 提交截止时间 -->
-                  <div class="flex justify-between md:justify-start md:items-center md:gap-2">
-                    <span class="text-xs md:text-base text-text-body">提交截止时间:</span>
-                    <span class="text-xs md:text-base text-text-title font-medium">{{ task.submitDeadline ? formatDate(task.submitDeadline) : (task.deadline ? formatDate(task.deadline) : '未设置') }}</span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center justify-between gap-2.5">
+                      <div class="text-[13.5px] font-semibold leading-5 text-text-title">文字描述</div>
+                      <span class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#BFDBFE] bg-white px-2 text-[11.5px] font-semibold text-primary">
+                        最少字数：{{ task.proofConfig.description.minWords || 10 }} 字
+                      </span>
+                    </div>
+                    <p class="m-0 mt-1 text-[12.5px] leading-[19px] text-text-body">
+                      <span class="text-text-placeholder">提示语：</span>{{ task.proofConfig.description.prompt || '请填写完成说明' }}
+                    </p>
                   </div>
                 </div>
               </div>
+              <div v-else class="rounded-[10px] border border-border bg-input-bg px-4 py-3.5 text-sm text-text-placeholder">
+                未设置提交要求
+              </div>
             </div>
-            
-            <div v-if="task.submissionInstructions && task.submissionInstructions.trim()" class="pt-4 border-t-2 border-black/20">
-              <h3 class="font-bold text-xs uppercase text-text-title mb-2">提交说明</h3>
-              <div class="text-lg text-text-title whitespace-pre-wrap leading-relaxed">{{ task.submissionInstructions }}</div>
+          </section>
+
+          <!-- 时间安排 -->
+          <section class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-schedule">
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">时间安排</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">任务开始、领取截止与提交截止时间（北京时间）</p>
+              </div>
             </div>
-          </div>
-        </PixelCard>
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <div class="grid grid-cols-1 overflow-hidden rounded-[10px] border border-border bg-input-bg sm:grid-cols-3">
+                <div class="border-b border-border px-4 py-[13px] sm:border-b-0 sm:border-r">
+                  <div class="flex items-center gap-1.5 text-[11.5px] font-medium text-text-placeholder">
+                    <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+                    </svg>
+                    任务开始时间
+                  </div>
+                  <div class="mt-1.5 text-[13.5px] font-semibold tabular-nums text-text-title">
+                    {{ task.startDate ? formatDate(task.startDate) : '未设置' }}
+                  </div>
+                  <div class="mt-0.5 text-[11.5px] text-text-placeholder">{{ startDateHint }}</div>
+                </div>
+                <div class="border-b border-border px-4 py-[13px] sm:border-b-0 sm:border-r">
+                  <div class="flex items-center gap-1.5 text-[11.5px] font-medium text-primary">
+                    <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    领取截止时间
+                  </div>
+                  <div class="mt-1.5 text-[13.5px] font-semibold tabular-nums text-text-title">
+                    {{ task.deadline ? formatDate(task.deadline) : '未设置' }}
+                  </div>
+                  <div class="mt-0.5 text-[11.5px] text-text-placeholder">{{ formatDeadlineHint(task.deadline, 'claim') }}</div>
+                </div>
+                <div class="px-4 py-[13px]">
+                  <div class="flex items-center gap-1.5 text-[11.5px] font-medium text-text-placeholder">
+                    <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    提交截止时间
+                  </div>
+                  <div class="mt-1.5 text-[13.5px] font-semibold tabular-nums text-text-title">
+                    {{ task.submitDeadline ? formatDate(task.submitDeadline) : (task.deadline ? formatDate(task.deadline) : '未设置') }}
+                  </div>
+                  <div class="mt-0.5 text-[11.5px] text-text-placeholder">{{ formatDeadlineHint(task.submitDeadline || task.deadline, 'submit') }}</div>
+                </div>
+              </div>
+            </div>
+          </section>
 
-        <!-- 多人任务：参与者切换栏（所有人可见，可查看并切换各参与者的提交内容） -->
-        <PixelCard 
-          v-if="task.participantLimit && task.participantLimit > 1 && task.participantsList && task.participantsList.length > 0"
-          class="mb-4"
-        >
-          <template #header>
-            参与者列表 ({{ claimedParticipantsCount }}/{{ task.participantLimit }})
-          </template>
-          <div class="flex gap-2 overflow-x-auto pb-2">
-            <button
-              v-for="(participant, index) in task.participantsList"
-              :key="participant.id || index"
-              @click="switchParticipant(participant.id || task.id)"
-              class="flex-shrink-0 px-4 py-2 border border-border rounded-2xl shadow-soft-sm font-bold text-xs uppercase transition-all"
-              :class="{
-                'bg-primary text-white': currentParticipantId === (participant.id || task.id),
-                'border-warning': participant.claimerId === task.creatorId, // 创建者自己的任务行特殊标记
-                'bg-white text-text-title hover:bg-primary/10': currentParticipantId !== (participant.id || task.id),
-                'text-gray-400': !participant.claimerId && isAssignedUserUnclaimed(participant.claimerId, index) // 指定用户未领取时灰色
-              }"
-            >
-              {{ getParticipantDisplayName(participant, index) }}
-              <span v-if="participant.claimerId === task.creatorId" class="ml-1">👑</span>
-              <span v-if="participant.status === 'completed'" class="ml-1">✓</span>
-              <span v-else-if="participant.status === 'rejected'" class="ml-1">✗</span>
-              <span v-else-if="participant.submittedAt" class="ml-1">📤</span>
-              <span v-else-if="participant.claimedAt" class="ml-1">📋</span>
-            </button>
-          </div>
-        </PixelCard>
+          <!-- 提交说明 -->
+          <section v-if="task.submissionInstructions && task.submissionInstructions.trim()" class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-instructions">
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.087.16 2.185.283 3.293.369V21l4.076-4.076a1.526 1.526 0 0 1 1.037-.443 48.282 48.282 0 0 0 5.68-.494c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">提交说明</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">发布者对提交凭证的补充说明</p>
+              </div>
+            </div>
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <div class="flex gap-3 rounded-[10px] border border-[#DBEAFE] bg-primary-soft px-4 py-3.5 text-[13px] leading-[21px] text-[#1D4ED8]">
+                <svg class="mt-0.5 h-4 w-4 shrink-0 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
+                </svg>
+                <span class="whitespace-pre-wrap">{{ task.submissionInstructions }}</span>
+              </div>
+            </div>
+          </section>
 
-        <!-- 提交凭证（所有人可见；有人领取即显示本区块，当前参与者的凭证与审核者所见一致） -->
-        <PixelCard 
-          v-if="task.claimerId && (task.status === 'claimed' || task.status === 'unsubmit' || task.status === 'submitted' || task.status === 'under_review' || task.status === 'completed' || task.status === 'rejected')"
-          class="mb-4"
-        >
-          <template #header>
-            提交凭证 - {{ task.claimerName || '参与者' }}
-          </template>
-          <div class="space-y-4">
-            <!-- 已提交：显示提交者提交的全部内容（文字、文件、位置等） -->
-            <template v-if="task.proof">
-              <div class="text-base text-text-title">
+          <!-- 参与者列表 -->
+          <section
+            v-if="task.participantLimit && task.participantLimit > 1 && task.participantsList && task.participantsList.length > 0"
+            class="overflow-hidden rounded-xl border border-border bg-card shadow-soft"
+            data-testid="task-detail-participants"
+          >
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">参与者列表</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">
+                  切换查看每位参与者的提交凭证，共 {{ claimedParticipantsCount }} / {{ task.participantLimit }} 人已领取
+                </p>
+              </div>
+              <span class="ml-auto inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full bg-input-bg px-2.5 text-[11.5px] font-semibold text-text-body ring-1 ring-inset ring-border">
+                {{ claimedParticipantsCount }} / {{ task.participantLimit }} 已领取
+              </span>
+            </div>
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <div class="flex flex-wrap gap-2">
+                <button
+                  v-for="(participant, index) in task.participantsList"
+                  :key="participant.id || index"
+                  type="button"
+                  class="inline-flex h-[38px] items-center gap-[7px] rounded-[9px] border pl-[7px] pr-[11px] text-[12.5px] font-semibold transition-colors"
+                  :class="currentParticipantId === (participant.id || task.id)
+                    ? 'border-[#BFDBFE] bg-primary-soft text-primary ring-[3px] ring-primary/[0.07]'
+                    : (!participant.claimerId
+                      ? 'border-border bg-input-bg font-medium text-text-placeholder hover:border-border-strong'
+                      : 'border-border bg-white text-text-title hover:border-border-strong hover:bg-muted')"
+                  @click="switchParticipant(participant.id || task.id)"
+                >
+                  <span
+                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold leading-none"
+                    :class="participantAvatarClass(participant, index)"
+                  >
+                    {{ participant.claimerId ? getParticipantDisplayName(participant, index).slice(0, 1) : '＋' }}
+                  </span>
+                  <span class="inline-flex items-center gap-1">
+                    {{ getParticipantDisplayName(participant, index) }}
+                    <svg
+                      v-if="participant.claimerId === task.creatorId"
+                      class="h-3 w-3 shrink-0 text-warning"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <title>发布者本人领取</title>
+                      <path d="M3.75 18.75h16.5M4.5 5.25l4.5 4.5 3-6 3 6 4.5-4.5-1.5 10.5h-12L4.5 5.25Z" />
+                    </svg>
+                    <span
+                      v-if="participant.claimerId || isAssignedUserUnclaimed(participant.claimerId, index)"
+                      class="inline-flex items-center gap-0.5 text-[11px] font-semibold"
+                      :class="getParticipantStatusInfo(participant).tone"
+                    >
+                      <template v-if="getParticipantStatusInfo(participant).icon === 'clock'">
+                        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                        </svg>
+                      </template>
+                      <template v-else-if="getParticipantStatusInfo(participant).icon === 'upload'">
+                        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                        </svg>
+                      </template>
+                      <template v-else-if="getParticipantStatusInfo(participant).icon === 'check'">
+                        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="m4.5 12.75 6 6 9-13.5" />
+                        </svg>
+                      </template>
+                      <template v-else-if="getParticipantStatusInfo(participant).icon === 'x'">
+                        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                      </template>
+                      {{ getParticipantStatusInfo(participant).text }}
+                    </span>
+                  </span>
+                </button>
+              </div>
+
+              <div v-if="assignedUsers.length > 0" class="mt-3.5 flex flex-wrap items-center gap-[7px] border-t border-border pt-3.5">
+                <span class="mr-0.5 inline-flex items-center gap-1.5 text-xs text-text-placeholder">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                  </svg>
+                  指定参与人员：
+                </span>
+                <span
+                  v-for="user in assignedUsers"
+                  :key="user.id"
+                  class="inline-flex h-[27px] items-center gap-1.5 rounded-full border pl-1 pr-2.5 text-xs font-semibold"
+                  :class="user.claimed
+                    ? 'border-[#BFDBFE] bg-primary-soft text-primary'
+                    : 'border-border bg-input-bg text-text-body'"
+                >
+                  <span class="flex h-[19px] w-[19px] shrink-0 items-center justify-center rounded-full bg-white text-[9.5px] font-semibold">
+                    {{ user.name.slice(0, 1) }}
+                  </span>
+                  {{ user.name }}
+                  <span class="text-[11px] font-medium" :class="user.claimed ? 'text-[#5B7BC4]' : 'text-text-placeholder'">
+                    {{ user.claimed ? '已领取' : '未领取' }}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 提交凭证 -->
+          <section
+            v-if="task.claimerId && (task.status === 'claimed' || task.status === 'unsubmit' || task.status === 'submitted' || task.status === 'under_review' || task.status === 'completed' || task.status === 'rejected')"
+            class="overflow-hidden rounded-xl border border-border bg-card shadow-soft"
+            data-testid="task-detail-proof"
+          >
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 12h3.75M9 15h3.75M9 18h3.75m3-6v7.5M7.5 3h9a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-9a2.25 2.25 0 0 1-2.25-2.25V5.25A2.25 2.25 0 0 1 7.5 3Z" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">提交凭证</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">
+                  当前查看：{{ task.claimerName || '参与者' }}<template v-if="task.submittedAt"> · 提交于 {{ formatDate(task.submittedAt) }}</template>
+                </p>
+              </div>
+              <span
+                class="ml-auto inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold"
+                :class="getStatusPillClass(task.status)"
+              >
+                <span class="h-[5px] w-[5px] rounded-full bg-current"></span>
+                {{ getStatusText(task.status) }}
+              </span>
+            </div>
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <div v-if="task.proof" class="flex flex-col gap-2.5">
                 <template v-if="typeof task.proof === 'string' && task.proof.trim().startsWith('{')">
-                  <!-- JSON 凭证：只显示真实填写内容，不把默认「任务完成」当描述展示 -->
-                  <template v-if="parsedProofContent(task.proof).hasRealContent">
-                    <div v-if="parsedProofContent(task.proof).description" class="p-3 bg-input-bg border border-border rounded-2xl shadow-soft-sm">
-                      <div class="font-bold text-xs uppercase text-text-title mb-2">文字描述</div>
-                      <p class="whitespace-pre-wrap">{{ parsedProofContent(task.proof).description }}</p>
+                  <template v-if="proofContent.hasRealContent">
+                    <!-- 文字描述 -->
+                    <div v-if="proofContent.description" class="rounded-[10px] border border-border bg-input-bg px-4 py-3.5">
+                      <div class="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.03em] text-text-placeholder">
+                        <svg class="h-3.5 w-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                        </svg>
+                        文字描述
+                      </div>
+                      <p class="m-0 whitespace-pre-wrap text-[13.5px] leading-[22px] text-text-title">{{ proofContent.description }}</p>
                     </div>
-                    <div v-if="parsedProofContent(task.proof).files && parsedProofContent(task.proof).files!.length > 0" class="p-3 bg-input-bg border border-border rounded-2xl shadow-soft-sm">
-                      <div class="font-bold text-xs uppercase text-text-title mb-2">提交文件</div>
-                      <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                        <template v-for="(file, index) in parsedProofContent(task.proof).files" :key="index">
-                          <!-- 图片：缩略图 + 点击预览 -->
-                          <div
-                            v-if="isImageFile(file)"
-                            class="rounded-xl border border-border overflow-hidden bg-card cursor-pointer hover:shadow-soft transition-all"
-                            @click="openProofPreview(file)"
-                          >
-                            <div class="aspect-square bg-input-bg flex items-center justify-center overflow-hidden">
-                              <img :src="file.url" :alt="file.name" class="w-full h-full object-cover" />
-                            </div>
-                            <div class="p-2 text-xs text-text-body truncate">{{ file.name || '图片' }}</div>
+
+                    <!-- 提交文件 -->
+                    <div v-if="proofContent.files && proofContent.files.length > 0" class="rounded-[10px] border border-border bg-input-bg px-4 py-3.5">
+                      <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.03em] text-text-placeholder">
+                        <svg class="h-3.5 w-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z" />
+                          <path d="M16.5 12.75a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0Z" />
+                        </svg>
+                        提交文件
+                      </div>
+                      <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                        <template v-for="(file, index) in proofContent.files" :key="index">
+                          <div v-if="isImageFile(file)" class="overflow-hidden rounded-[9px] border border-border bg-white">
+                            <button type="button" class="block aspect-[4/3] w-full overflow-hidden bg-input-bg" @click="openProofPreview(file)">
+                              <img :src="file.url" :alt="file.name || '凭证图片'" class="h-full w-full object-cover" />
+                            </button>
+                            <div class="truncate border-t border-border px-2 py-1.5 text-[11.5px] text-text-body">{{ file.name || '图片' }}</div>
                           </div>
-                          <!-- 非图片：链接 + 预览按钮 -->
                           <a
                             v-else
                             :href="file.url"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="flex items-center gap-2 p-3 bg-card border border-border rounded-xl hover:bg-primary/10 transition-colors"
+                            class="flex items-center gap-2.5 rounded-[9px] border border-border bg-white px-3 py-2.5 text-[12.5px] font-medium text-text-title transition-colors hover:border-[#BFDBFE] hover:bg-primary-soft/40"
                           >
-                            <span class="text-lg">📎</span>
-                            <span class="text-sm text-text-title truncate flex-1">{{ file.name || '未命名文件' }}</span>
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-primary-soft text-primary">
+                              <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m18.375 12.739-7.693 7.693a4.5 4.5 0 0 1-6.364-6.364l10.94-10.94A3 3 0 1 1 19.5 7.372L8.552 18.32m.009-.01-.01.01m5.699-9.941-7.81 7.81a1.5 1.5 0 0 0 2.112 2.13" />
+                              </svg>
+                            </span>
+                            <span class="min-w-0 flex-1 truncate">{{ file.name || '未命名文件' }}</span>
+                            <svg class="h-3.5 w-3.5 shrink-0 text-text-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                            </svg>
                           </a>
                         </template>
                       </div>
                     </div>
-                    <div v-if="parsedProofContent(task.proof).gps" class="p-3 bg-input-bg border border-border rounded-2xl shadow-soft-sm">
-                      <div class="font-bold text-xs uppercase text-text-title mb-2">位置信息</div>
-                      <p>纬度: {{ parsedProofContent(task.proof).gps!.latitude || (parsedProofContent(task.proof).gps as any).lat }}</p>
-                      <p>经度: {{ parsedProofContent(task.proof).gps!.longitude || (parsedProofContent(task.proof).gps as any).lng }}</p>
-                      <a
-                        :href="`https://uri.amap.com/marker?position=${parsedProofContent(task.proof).gps!.longitude || (parsedProofContent(task.proof).gps as any).lng},${parsedProofContent(task.proof).gps!.latitude || (parsedProofContent(task.proof).gps as any).lat}&name=任务位置`"
-                        target="_blank"
-                        rel="noopener"
-                        class="inline-block mt-2 text-sm text-primary underline"
-                      >在地图中查看</a>
+
+                    <!-- 位置信息 -->
+                    <div v-if="proofContent.gps" class="rounded-[10px] border border-border bg-input-bg px-4 py-3.5">
+                      <div class="mb-2 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.03em] text-text-placeholder">
+                        <svg class="h-3.5 w-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                          <path d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+                        </svg>
+                        位置信息
+                      </div>
+                      <div class="flex flex-wrap items-center gap-x-[18px] gap-y-2">
+                        <span class="inline-flex items-baseline gap-1.5 text-[13px]">
+                          <span class="text-[11.5px] text-text-placeholder">纬度</span>
+                          <span class="font-semibold tabular-nums text-text-title">{{ proofContent.gps.latitude || proofContent.gps.lat }}</span>
+                        </span>
+                        <span class="inline-flex items-baseline gap-1.5 text-[13px]">
+                          <span class="text-[11.5px] text-text-placeholder">经度</span>
+                          <span class="font-semibold tabular-nums text-text-title">{{ proofContent.gps.longitude || proofContent.gps.lng }}</span>
+                        </span>
+                        <a
+                          :href="buildGpsMapUrl(proofContent.gps)"
+                          target="_blank"
+                          rel="noopener"
+                          class="ml-auto inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary hover:text-primary-hover"
+                        >
+                          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
+                          </svg>
+                          在地图中查看
+                        </a>
+                      </div>
                     </div>
                   </template>
-                  <div v-else class="p-3 bg-input-bg border border-border rounded-2xl text-text-placeholder text-sm">
+                  <div v-else class="rounded-[10px] border border-border bg-input-bg px-4 py-3.5 text-sm text-text-placeholder">
                     暂无详细描述或附件
                   </div>
                 </template>
-                <div v-else class="p-3 bg-input-bg border border-border rounded-2xl shadow-soft-sm">
-                  <!-- 纯文本凭证：直接显示提交者写的文字 -->
-                  <p class="whitespace-pre-wrap">{{ task.proof }}</p>
-                </div>
-              </div>
-            </template>
-            <!-- 已领取但尚未提交 -->
-            <div v-else class="p-4 text-center text-text-placeholder text-sm">
-              暂无提交内容，等待提交
-            </div>
-          </div>
-        </PixelCard>
-
-        <!-- 任务进度 -->
-        <PixelCard v-if="task.updates && task.updates.length > 0">
-          <template #header>
-            任务进度
-          </template>
-          <div class="space-y-4">
-            <div
-              v-for="(update, index) in task.updates"
-              :key="update.id"
-              class="relative pl-8"
-            >
-              <!-- 时间线连接线 -->
-              <div 
-                v-if="Number(index) < task.updates.length - 1"
-                class="absolute left-3 top-6 w-0.5 h-8 bg-primary"
-              ></div>
-              
-              <!-- 时间线节点 -->
-              <div class="flex items-start gap-3">
-                <div class="flex-shrink-0 w-6 h-6 bg-primary border border-border rounded-2xl shadow-soft-sm flex items-center justify-center -ml-8">
-                  <div class="w-2 h-2 bg-card border border-border"></div>
-                </div>
-                
-                <div class="flex-1">
-                  <div class="flex items-center gap-2 mb-1 flex-wrap">
-                    <span class="font-bold text-[10px] uppercase text-text-title">{{ update.title }}</span>
-                    <span class=" text-sm text-text-title/60">{{ formatDate(update.timestamp) }}</span>
-                    <span 
-                      v-if="update.status"
-                      class="px-2 py-0.5 border border-border font-bold text-[8px] uppercase"
-                      :class="getStatusBadgeClass(update.status)"
-                    >
-                      {{ getStatusText(update.status, task) }}
-                    </span>
+                <div v-else class="rounded-[10px] border border-border bg-input-bg px-4 py-3.5">
+                  <div class="mb-1.5 flex items-center gap-1.5 text-[11.5px] font-semibold tracking-[0.03em] text-text-placeholder">
+                    <svg class="h-3.5 w-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+                    </svg>
+                    文字描述
                   </div>
-                  <p class=" text-base text-text-title">{{ update.description }}</p>
-                  
-                  <!-- 显示实时状态 -->
-                  <div v-if="update.isRealTime" class="mt-2 flex items-center gap-2">
-                    <div class="w-2 h-2 bg-primary border border-border animate-pulse"></div>
-                    <span class=" text-sm text-primary">实时更新中...</span>
-                  </div>
+                  <p class="m-0 whitespace-pre-wrap text-[13.5px] leading-[22px] text-text-title">{{ task.proof }}</p>
                 </div>
               </div>
-            </div>
-          </div>
-        </PixelCard>
-        
-        <!-- 操作按钮 -->
-        <PixelCard>
-          <template #header>
-            操作
-          </template>
-          <div class="space-y-3">
-            <!-- 未领取状态 - 显示领取按钮或满员提示 -->
-            <!-- 对于多人任务，即使当前行已领取，如果还有其他未领取的位置，也应该显示领取按钮 -->
-            <PixelButton
-              v-if="canClaim"
-              @click="handleClaimTask"
-              variant="primary"
-              size="lg"
-              :block="true"
-              :disabled="loading || !canClaim"
-            >
-              {{ loading ? '领取中...' : '领取任务' }}
-            </PixelButton>
-            
-            <!-- 领取错误提示 -->
-            <div
-              v-if="claimError"
-              class="text-center py-4 bg-red-50 border-2 border-red-300 rounded"
-            >
-              <p class=" text-base text-red-600">
-                {{ claimError }}
-              </p>
-            </div>
-            
-            <!-- 任务未开始提示 -->
-            <div
-              v-if="!isTaskStarted && !canClaim"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                任务未开始
-              </p>
-            </div>
-            
-            <!-- 任务已过期提示（领取截止日期） -->
-            <div
-              v-else-if="isTaskExpired && !canClaim"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                领取已截止
-              </p>
-            </div>
-            
-            <!-- 任务已截止提示（提交截止日期） -->
-            <div
-              v-else-if="isTaskOverdue && !canClaim"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                任务已截止
-              </p>
-            </div>
-            
-            <!-- 任务已指定给其他用户提示 -->
-            <div
-              v-else-if="shouldShowAssignedToOthersMessage && !claimError"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                此任务已指定给其他用户，您无法领取
-              </p>
-            </div>
-            
-            <!-- 多人任务提示 -->
-            <div
-              v-else-if="!canClaim && task.participantLimit && task.participantLimit > 1"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                {{ task.participantsList && task.participantsList.filter((p: any) => p.claimerId && p.claimedAt).length >= task.participantLimit 
-                  ? '任务参与人数已满' 
-                  : '您已经领取过这个任务' }}
-              </p>
-            </div>
-            
-            <!-- 单人任务已被领取提示 -->
-            <div
-              v-else-if="!canClaim && (!task.participantLimit || task.participantLimit === 1)"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                该任务已被{{ task.claimerName || '其他用户' }}领取
-              </p>
-            </div>
-            
-            <!-- 已领取状态（新状态）- 只有领取者可以提交 -->
-            <PixelButton
-              v-if="task.status === 'claimed' && isClaimer"
-              @click="submitTask"
-              variant="success"
-              size="lg"
-              :block="true"
-            >
-              提交任务
-            </PixelButton>
-            
-            <!-- 已领取但未提交状态（新状态）- 只有领取者可以提交 -->
-            <PixelButton
-              v-if="task.status === 'unsubmit' && isClaimer"
-              @click="submitTask"
-              variant="success"
-              size="lg"
-              :block="true"
-              :disabled="isTaskSubmissionOverdue"
-            >
-              {{ isTaskSubmissionOverdue ? '已截止' : '提交任务' }}
-            </PixelButton>
-            
-            <!-- 已领取但非领取者查看 - 显示提示 -->
-            <div
-              v-if="(task.status === 'claimed' || task.status === 'unsubmit') && !isClaimer && task.claimerId"
-              class="text-center py-4"
-            >
-              <p class=" text-base text-text-title/60">
-                此任务已被{{ task.claimerName || '其他用户' }}领取
-              </p>
-            </div>
-            
-            
-            <!-- 已提交状态（新状态） -->
-            <PixelButton
-              v-if="task.status === 'submitted' && canReview"
-              @click="reviewTask"
-              variant="warning"
-              size="lg"
-              :block="true"
-            >
-              审核任务
-            </PixelButton>
-
-            <PixelButton
-              v-if="task.status === 'submitted' && canWithdrawSubmission"
-              @click="handleWithdrawSubmission"
-              variant="secondary"
-              size="lg"
-              :block="true"
-              :disabled="loading"
-            >
-              撤回提交
-            </PixelButton>
-            
-            <PixelButton
-              v-if="task.status === 'submitted' && !canReview && !canWithdrawSubmission"
-              variant="secondary"
-              size="lg"
-              :block="true"
-              :disabled="true"
-            >
-              等待审核
-            </PixelButton>
-            
-            <!-- 待审核状态 -->
-            <PixelButton
-              v-if="task.status === 'under_review' && canReview"
-              @click="reviewTask"
-              variant="warning"
-              size="lg"
-              :block="true"
-            >
-              审核任务
-            </PixelButton>
-            
-            <PixelButton
-              v-if="task.status === 'under_review' && !canReview"
-              variant="secondary"
-              size="lg"
-              :block="true"
-              :disabled="true"
-            >
-              审核中
-            </PixelButton>
-            
-            <!-- 已完成 - 链下：发布者确认发放 -->
-            <div
-              v-if="task.status === 'completed' && canReview && isDbPointsMode && !task.transferredAt"
-              class="mb-3 space-y-3"
-              data-testid="db-settle-panel-detail"
-            >
-              <div class="bg-warning/20 border border-warning shadow-soft-sm p-4">
-                <p class="text-base text-text-title mb-1"><span class="font-bold">⚠</span> 待发放</p>
-                <p class="text-sm text-text-body">奖励：{{ taskRewardDisplay }} {{ taskRewardSymbol }}</p>
+              <div v-else class="rounded-[10px] border border-border bg-input-bg px-4 py-4 text-center text-sm text-text-placeholder">
+                暂无提交内容，等待提交
               </div>
-              <div v-if="isRangeReward">
-                <label class="block font-bold text-xs uppercase mb-2">最终积分（{{ taskRewardMin }}~{{ taskRewardMax }}）*</label>
-                <input
-                  v-model="settleAmountInput"
-                  type="number"
-                  step="1"
-                  data-testid="settle-amount-input-detail"
-                  class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft text-lg mb-2"
-                />
-              </div>
-              <PixelButton
-                @click="handleConfirmDbPayout"
-                variant="primary"
-                size="lg"
-                :block="true"
-                :disabled="isMarkingTransfer || (isRangeReward && !settleAmountValid)"
-                data-testid="confirm-db-payout-detail"
-              >
-                {{ isMarkingTransfer ? '发放中...' : '确认发放' }}
-              </PixelButton>
             </div>
+          </section>
 
-            <!-- 已完成状态 - 发包方：chain 走 Semi -->
-            <template v-if="task.status === 'completed' && canReview && !isDbPointsMode">
-              <div v-if="isRangeReward && !task.transferredAt" class="mb-3">
-                <label class="block font-bold text-xs uppercase mb-2">转账积分（{{ taskRewardMin }}~{{ taskRewardMax }}）*</label>
-                <input
-                  v-model="settleAmountInput"
-                  type="number"
-                  step="1"
-                  class="w-full h-12 px-4 bg-input-bg border border-border rounded-2xl shadow-soft text-lg"
-                />
+          <!-- 任务进度 -->
+          <section v-if="task.updates && task.updates.length > 0" class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-timeline">
+            <div class="flex items-center gap-3 border-b border-border px-4 py-3.5 sm:px-[22px]">
+              <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">任务进度</h2>
+                <p class="mt-px text-xs leading-[17px] text-text-placeholder">任务状态变化与凭证提交、审核时间线</p>
               </div>
-              <PixelButton
-                @click="handleTransferToSemi"
-                variant="primary"
-                size="lg"
-                :block="true"
-                :disabled="isTransferring || (isRangeReward && !task.transferredAt && !settleAmountValid)"
-                class="mb-3"
-              >
-                {{ isTransferring ? '处理中...' : '跳转到Semi转账' }}
-              </PixelButton>
-              <PixelButton
-                v-if="!task.transferredAt && chainTransactions.length === 0"
-                @click="handleMarkTransferCompleted"
-                variant="secondary"
-                size="lg"
-                :block="true"
-                :disabled="isMarkingTransfer || (isRangeReward && !settleAmountValid)"
-              >
-                {{ isMarkingTransfer ? '标记中...' : '标记为已转账' }}
-              </PixelButton>
-              <PixelButton
-                v-if="task.transferredAt && chainTransactions.length === 0"
-                @click="handleUnmarkTransfer"
-                variant="secondary"
-                size="lg"
-                :block="true"
-                :disabled="isMarkingTransfer"
-              >
-                {{ isMarkingTransfer ? '处理中...' : '取消转账标记' }}
-              </PixelButton>
-            </template>
-            <div
-              v-if="task.status === 'completed' && isDbPointsMode && task.transferredAt"
-              class="mb-3 bg-success/20 border border-success shadow-soft-sm p-4"
-              data-testid="db-points-settled"
-            >
-              <p class="text-base text-text-title mb-1"><span class="font-bold">✓</span> 已到账</p>
-              <p class="text-sm text-text-body">链下积分已入账，无需 Semi 转账</p>
             </div>
-
-            <!-- 已完成状态 - 转账/发放信息（发包方和接包方都能看到） -->
-            <div v-if="task.status === 'completed'" class="mt-3">
-              <!-- 链上记录 -->
-              <div v-if="!isDbPointsMode && chainTransactions.length > 0" class="bg-success/20 border border-success shadow-soft-sm p-4">
-                <p class="text-base text-text-title mb-1">
-                  <span class="font-bold">✓</span> 已转账
-                </p>
-                <p class="text-sm text-text-body">
-                  金额：{{ weiToToken(chainTransactions[0]?.actual_amount || chainTransactions[0]?.amount) || task.reward }} 积分
-                </p>
-                <p class="text-sm text-text-body">
-                  转账时间：{{ formatDate(chainTransactions[0].created_at) }}
-                </p>
-                <a
-                  :href="`https://optimistic.etherscan.io/tx/${chainTransactions[0].tx_hash}`"
-                  target="_blank"
-                  class="text-sm text-blue-600 underline mt-1 inline-block"
+            <div class="p-4 sm:px-[22px] sm:py-5">
+              <div class="flex flex-col">
+                <div
+                  v-for="(update, index) in task.updates"
+                  :key="update.id || index"
+                  class="relative flex gap-3 pb-[18px] last:pb-0"
                 >
-                  查看交易详情
-                </a>
-              </div>
-              <!-- 链下已到账已在上方展示；链上人工标记 -->
-              <div v-else-if="!isDbPointsMode && task.transferredAt" class="bg-success/20 border border-success shadow-soft-sm p-4">
-                <p class="text-base text-text-title mb-1">
-                  <span class="font-bold">✓</span> 已标记转账
-                </p>
-                <p class="text-sm text-text-body">
-                  标记时间：{{ formatDate(task.transferredAt) }}
-                </p>
-              </div>
-              <!-- 链下待发放（接包人只读） -->
-              <div
-                v-else-if="isDbPointsMode && !task.transferredAt"
-                class="bg-warning/20 border border-warning shadow-soft-sm p-4"
-                data-testid="db-points-pending-detail"
-              >
-                <p class="text-base text-text-title">
-                  <span class="font-bold">⏳</span> 待发放
-                </p>
-                <p class="text-sm text-text-body">
-                  预期：{{ taskRewardDisplay }} {{ taskRewardSymbol }}
-                </p>
-              </div>
-              <!-- 链上待转账 -->
-              <div v-else-if="!isDbPointsMode" class="bg-warning/20 border border-warning shadow-soft-sm p-4">
-                <p class="text-base text-text-title">
-                  <span class="font-bold">⏳</span> 待转账
-                </p>
-                <p class="text-sm text-text-body">
-                  预期金额：{{ taskRewardDisplay }} 积分
-                </p>
+                  <span
+                    v-if="index < task.updates.length - 1 || showPendingReviewStep"
+                    class="absolute bottom-0 left-[11px] top-6 w-[1.5px] bg-border"
+                  ></span>
+                  <span
+                    class="relative z-10 mt-px flex h-6 w-6 shrink-0 items-center justify-center rounded-full"
+                    :class="getTimelineNodeClass(update)"
+                  >
+                    <template v-if="getTimelineIcon(update) === 'x'">
+                      <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M6 18 18 6M6 6l12 12" />
+                      </svg>
+                    </template>
+                    <template v-else-if="getTimelineIcon(update) === 'upload'">
+                      <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                      </svg>
+                    </template>
+                    <template v-else>                      <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m4.5 12.75 6 6 9-13.5" />
+                      </svg>
+                    </template>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13px] font-semibold leading-5 text-text-title">{{ update.title }}</span>
+                      <span v-if="update.status" class="inline-flex h-5 items-center rounded-full px-2 text-[10.5px] font-semibold" :class="getTimelineBadgeClass(update)">
+                        {{ getTimelineBadgeText(update) }}
+                      </span>
+                      <span class="text-xs tabular-nums text-text-placeholder">{{ formatDate(update.timestamp) }}</span>
+                    </div>
+                    <p class="mb-0 mt-0.5 text-[12.5px] leading-[19px] text-text-body">{{ update.description }}</p>
+                    <div v-if="update.isRealTime" class="mt-1.5 flex items-center gap-1.5">
+                      <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-primary"></span>
+                      <span class="text-xs text-primary">实时更新中...</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 待审核提示节点 -->
+                <div v-if="showPendingReviewStep" class="relative flex gap-3">
+                  <span class="relative z-10 mt-px flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-input-bg text-text-placeholder">
+                    <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-[13px] font-semibold leading-5 text-text-title">等待审核</span>
+                      <span class="inline-flex h-5 items-center rounded-full bg-input-bg px-2 text-[10.5px] font-semibold text-text-body ring-1 ring-inset ring-border">待处理</span>
+                    </div>
+                    <p class="mb-0 mt-0.5 text-[12.5px] leading-[19px] text-text-body">发布者审核通过后，奖励将按结算类型发放</p>
+                  </div>
+                </div>
               </div>
             </div>
-            
-            <!-- 已驳回状态 -->
-            <PixelButton
-              v-if="task.status === 'rejected'"
-              variant="secondary"
-              size="lg"
-              :block="true"
-              :disabled="true"
-            >
-              已驳回
-            </PixelButton>
-          </div>
-        </PixelCard>
+          </section>
+        </div>
+
+        <!-- ============ 右列：粘性侧栏 ============ -->
+        <aside class="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[80px]" data-testid="task-detail-sidebar">
+          <!-- 奖励 + 操作卡片 -->
+          <section class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-reward">
+            <div class="px-[18px] pb-4 pt-[18px]">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-text-body">任务奖励</span>
+                <span class="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary-soft px-2.5 text-[11.5px] font-semibold text-primary">
+                  <span class="h-[5px] w-[5px] rounded-full bg-current"></span>
+                  {{ rewardCapLabel }}
+                </span>
+              </div>
+
+              <div class="mt-3 flex items-end justify-between gap-2.5 rounded-[11px] border border-[#DBEAFE] bg-gradient-to-b from-[#F5F9FF] to-primary-soft px-4 pb-3.5 pt-4">
+                <div class="min-w-0">
+                  <div class="flex items-baseline gap-1.5 text-primary">
+                    <span class="text-[30px] font-bold leading-none tracking-[-0.015em] tabular-nums" data-testid="task-reward-value">{{ taskRewardDisplay }}</span>
+                    <span class="text-[13.5px] font-semibold">{{ taskRewardSymbol }}</span>
+                  </div>
+                  <div class="mt-1.5 text-[11.5px] text-[#4B6FB5]">{{ rewardNote }}</div>
+                </div>
+                <span class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[10px] border border-[#BFDBFE] bg-white text-primary">
+                  <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456Z" />
+                  </svg>
+                </span>
+              </div>
+
+              <div class="mt-3.5 border-t border-border pt-1">
+                <div class="flex items-center justify-between gap-3 border-b border-border py-2 text-[12.5px]">
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-text-placeholder">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M15 19.128a9.38 9.38 0 0 0 2.625.372 9.337 9.337 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z" />
+                    </svg>
+                    参与人数
+                  </span>
+                  <span class="inline-flex flex-wrap items-center justify-end gap-1 text-right font-semibold text-text-title">
+                    {{ participantCountLabel }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between gap-3 border-b border-border py-2 text-[12.5px]" data-testid="settlement-type">
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-text-placeholder">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
+                    </svg>
+                    结算类型
+                  </span>
+                  <span class="text-right font-semibold text-text-title">{{ settlementTypeLabel }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 border-b border-border py-2 text-[12.5px]">
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-text-placeholder">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    领取截止
+                  </span>
+                  <span class="text-right font-semibold tabular-nums text-text-title">{{ task.deadline ? formatShortDate(task.deadline) : '未设置' }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 border-b border-border py-2 text-[12.5px]">
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-text-placeholder">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    提交截止
+                  </span>
+                  <span class="text-right font-semibold tabular-nums text-text-title">{{ task.submitDeadline ? formatShortDate(task.submitDeadline) : (task.deadline ? formatShortDate(task.deadline) : '未设置') }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-3 py-2 text-[12.5px]">
+                  <span class="inline-flex shrink-0 items-center gap-1.5 text-text-placeholder">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                    </svg>
+                    发布者
+                  </span>
+                  <span class="truncate text-right font-semibold text-text-title">{{ task.creator || '发布者' }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 操作区 -->
+            <div class="border-t border-border px-[18px] pb-[18px] pt-4" data-testid="task-detail-actions">
+              <!-- 未领取状态 - 领取按钮或满员提示 -->
+              <button
+                v-if="canClaim"
+                type="button"
+                data-testid="claim-task-button"
+                class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-[13.5px] font-semibold tracking-[0.01em] text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="loading || !canClaim"
+                @click="handleClaimTask"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 4.5v15m7.5-7.5h-15" />
+                </svg>
+                {{ loading ? '领取中...' : '领取任务' }}
+              </button>
+              <p v-if="canClaim" class="mt-2.5 text-center text-[11.5px] leading-[17px] text-text-placeholder">
+                领取后请在提交截止前完成并提交凭证
+              </p>
+
+              <!-- 领取错误提示 -->
+              <div
+                v-if="claimError"
+                class="mb-3 rounded-[10px] border border-destructive/20 bg-destructive-soft px-3.5 py-3 text-center text-[12.5px] leading-5 text-destructive"
+                data-testid="claim-error"
+              >
+                {{ claimError }}
+              </div>
+
+              <!-- 状态提示 -->
+              <div v-if="!isTaskStarted && !canClaim" class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body">
+                任务未开始
+              </div>
+              <div v-else-if="isTaskExpired && !canClaim" class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body">
+                领取已截止
+              </div>
+              <div v-else-if="isTaskOverdue && !canClaim" class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body">
+                任务已截止
+              </div>
+              <div v-else-if="shouldShowAssignedToOthersMessage && !claimError" class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body">
+                此任务已指定给其他用户，您无法领取
+              </div>
+              <div v-else-if="!canClaim && task.participantLimit && task.participantLimit > 1" class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body">
+                {{ task.participantsList && task.participantsList.filter((p: any) => p.claimerId && p.claimedAt).length >= task.participantLimit
+                  ? '任务参与人数已满'
+                  : '您已经领取过这个任务' }}
+              </div>
+              <div v-else-if="!canClaim && (!task.participantLimit || task.participantLimit === 1)" class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body">
+                该任务已被{{ task.claimerName || '其他用户' }}领取
+              </div>
+
+              <!-- 已领取状态 - 只有领取者可以提交 -->
+              <button
+                v-if="task.status === 'claimed' && isClaimer"
+                type="button"
+                data-testid="submit-task-button"
+                class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-[13.5px] font-semibold tracking-[0.01em] text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                @click="submitTask"
+              >
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
+                </svg>
+                提交任务
+              </button>
+
+              <!-- 已领取但未提交状态 - 只有领取者可以提交 -->
+              <button
+                v-if="task.status === 'unsubmit' && isClaimer"
+                type="button"
+                data-testid="submit-task-button"
+                class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-[13.5px] font-semibold tracking-[0.01em] text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:border disabled:border-border disabled:bg-input-bg disabled:text-text-placeholder disabled:opacity-100"
+                :disabled="isTaskSubmissionOverdue"
+                @click="submitTask"
+              >
+                {{ isTaskSubmissionOverdue ? '已截止' : '提交任务' }}
+              </button>
+
+              <!-- 已领取但非领取者查看 - 显示提示 -->
+              <div
+                v-if="(task.status === 'claimed' || task.status === 'unsubmit') && !isClaimer && task.claimerId"
+                class="rounded-[10px] border border-border bg-input-bg px-3.5 py-3 text-center text-[12.5px] leading-5 text-text-body"
+              >
+                此任务已被{{ task.claimerName || '其他用户' }}领取
+              </div>
+
+              <!-- 已提交状态 -->
+              <div v-if="task.status === 'submitted'" class="flex flex-col gap-2.5">
+                <button
+                  v-if="canReview"
+                  type="button"
+                  data-testid="review-task-button"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-warning px-4 text-[13.5px] font-semibold tracking-[0.01em] text-white transition-colors hover:bg-[#92400E]"
+                  @click="reviewTask"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                  </svg>
+                  审核任务
+                </button>
+                <button
+                  v-if="canWithdrawSubmission"
+                  type="button"
+                  data-testid="withdraw-submission-button"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-4 text-[13.5px] font-semibold tracking-[0.01em] text-text-title transition-colors hover:border-border-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="loading"
+                  @click="handleWithdrawSubmission"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" />
+                  </svg>
+                  撤回提交
+                </button>
+                <button
+                  v-if="!canReview && !canWithdrawSubmission"
+                  type="button"
+                  class="inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border bg-input-bg px-4 text-[13.5px] font-semibold text-text-placeholder"
+                  disabled
+                >
+                  等待审核
+                </button>
+              </div>
+
+              <!-- 待审核状态 -->
+              <div v-if="task.status === 'under_review'" class="flex flex-col gap-2.5">
+                <button
+                  v-if="canReview"
+                  type="button"
+                  data-testid="review-task-button"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-warning px-4 text-[13.5px] font-semibold tracking-[0.01em] text-white transition-colors hover:bg-[#92400E]"
+                  @click="reviewTask"
+                >
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                  </svg>
+                  审核任务
+                </button>
+                <button
+                  v-if="!canReview"
+                  type="button"
+                  class="inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border bg-input-bg px-4 text-[13.5px] font-semibold text-text-placeholder"
+                  disabled
+                >
+                  审核中
+                </button>
+              </div>
+
+              <!-- 已完成 - 链下：发布者确认发放 -->
+              <div
+                v-if="task.status === 'completed' && canReview && isDbPointsMode && !task.transferredAt"
+                class="flex flex-col gap-3"
+                data-testid="db-settle-panel-detail"
+              >
+                <div class="rounded-[10px] border border-warning/25 bg-warning-soft px-3.5 py-3">
+                  <p class="flex items-center gap-1.5 text-[13px] font-semibold text-warning">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    待发放
+                  </p>
+                  <p class="mt-1 text-xs leading-[17px] text-text-body">奖励：{{ taskRewardDisplay }} {{ taskRewardSymbol }}</p>
+                </div>
+                <div v-if="isRangeReward">
+                  <label class="mb-1.5 block text-[11.5px] font-semibold tracking-[0.03em] text-text-body">最终积分（{{ taskRewardMin }}~{{ taskRewardMax }}）*</label>
+                  <input
+                    v-model="settleAmountInput"
+                    type="number"
+                    step="1"
+                    data-testid="settle-amount-input-detail"
+                    class="h-10 w-full rounded-lg border border-border bg-input-bg px-3 text-sm text-text-title transition-colors focus:border-primary focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-primary/10"
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-testid="confirm-db-payout-detail"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="isMarkingTransfer || (isRangeReward && !settleAmountValid)"
+                  @click="handleConfirmDbPayout"
+                >
+                  {{ isMarkingTransfer ? '发放中...' : '确认发放' }}
+                </button>
+              </div>
+
+              <!-- 已完成状态 - 发包方：chain 走 Semi -->
+              <div v-if="task.status === 'completed' && canReview && !isDbPointsMode" class="flex flex-col gap-2.5">
+                <div v-if="isRangeReward && !task.transferredAt">
+                  <label class="mb-1.5 block text-[11.5px] font-semibold tracking-[0.03em] text-text-body">转账积分（{{ taskRewardMin }}~{{ taskRewardMax }}）*</label>
+                  <input
+                    v-model="settleAmountInput"
+                    type="number"
+                    step="1"
+                    class="h-10 w-full rounded-lg border border-border bg-input-bg px-3 text-sm text-text-title transition-colors focus:border-primary focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-primary/10"
+                  />
+                </div>
+                <button
+                  type="button"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-4 text-[13.5px] font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="isTransferring || (isRangeReward && !task.transferredAt && !settleAmountValid)"
+                  @click="handleTransferToSemi"
+                >
+                  {{ isTransferring ? '处理中...' : '跳转到Semi转账' }}
+                </button>
+                <button
+                  v-if="!task.transferredAt && chainTransactions.length === 0"
+                  type="button"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-4 text-[13.5px] font-semibold text-text-title transition-colors hover:border-border-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="isMarkingTransfer || (isRangeReward && !settleAmountValid)"
+                  @click="handleMarkTransferCompleted"
+                >
+                  {{ isMarkingTransfer ? '标记中...' : '标记为已转账' }}
+                </button>
+                <button
+                  v-if="task.transferredAt && chainTransactions.length === 0"
+                  type="button"
+                  class="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-border bg-white px-4 text-[13.5px] font-semibold text-text-title transition-colors hover:border-border-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="isMarkingTransfer"
+                  @click="handleUnmarkTransfer"
+                >
+                  {{ isMarkingTransfer ? '处理中...' : '取消转账标记' }}
+                </button>
+              </div>
+
+              <!-- 链下已发放 -->
+              <div
+                v-if="task.status === 'completed' && isDbPointsMode && task.transferredAt"
+                class="rounded-[10px] border border-success/20 bg-success-soft px-3.5 py-3"
+                data-testid="db-points-settled"
+              >
+                <p class="flex items-center gap-1.5 text-[13px] font-semibold text-success">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m4.5 12.75 6 6 9-13.5" />
+                  </svg>
+                  已到账
+                </p>
+                <p class="mt-1 text-xs leading-[17px] text-text-body">链下积分已入账，无需 Semi 转账</p>
+              </div>
+
+              <!-- 已完成状态 - 转账/发放信息（发包方和接包方都能看到） -->
+              <div v-if="task.status === 'completed'" class="mt-3">
+                <!-- 链上记录 -->
+                <div v-if="!isDbPointsMode && chainTransactions.length > 0" class="rounded-[10px] border border-success/20 bg-success-soft px-3.5 py-3">
+                  <p class="flex items-center gap-1.5 text-[13px] font-semibold text-success">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                    已转账
+                  </p>
+                  <p class="mt-1 text-xs leading-[17px] text-text-body">
+                    金额：{{ weiToToken(chainTransactions[0]?.actual_amount || chainTransactions[0]?.amount) || task.reward }} 积分
+                  </p>
+                  <p class="mt-0.5 text-xs leading-[17px] text-text-body">
+                    转账时间：{{ formatDate(chainTransactions[0].created_at) }}
+                  </p>
+                  <a
+                    :href="`https://optimistic.etherscan.io/tx/${chainTransactions[0].tx_hash}`"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover"
+                  >
+                    查看交易详情
+                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                    </svg>
+                  </a>
+                </div>
+                <!-- 链上人工标记 -->
+                <div v-else-if="!isDbPointsMode && task.transferredAt" class="rounded-[10px] border border-success/20 bg-success-soft px-3.5 py-3">
+                  <p class="flex items-center gap-1.5 text-[13px] font-semibold text-success">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                    已标记转账
+                  </p>
+                  <p class="mt-1 text-xs leading-[17px] text-text-body">
+                    标记时间：{{ formatDate(task.transferredAt) }}
+                  </p>
+                </div>
+                <!-- 链下待发放（接包人只读） -->
+                <div
+                  v-else-if="isDbPointsMode && !task.transferredAt"
+                  class="rounded-[10px] border border-warning/25 bg-warning-soft px-3.5 py-3"
+                  data-testid="db-points-pending-detail"
+                >
+                  <p class="flex items-center gap-1.5 text-[13px] font-semibold text-warning">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    待发放
+                  </p>
+                  <p class="mt-1 text-xs leading-[17px] text-text-body">
+                    预期：{{ taskRewardDisplay }} {{ taskRewardSymbol }}
+                  </p>
+                </div>
+                <!-- 链上待转账 -->
+                <div v-else-if="!isDbPointsMode" class="rounded-[10px] border border-warning/25 bg-warning-soft px-3.5 py-3">
+                  <p class="flex items-center gap-1.5 text-[13px] font-semibold text-warning">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                    </svg>
+                    待转账
+                  </p>
+                  <p class="mt-1 text-xs leading-[17px] text-text-body">
+                    预期金额：{{ taskRewardDisplay }} 积分
+                  </p>
+                </div>
+              </div>
+
+              <!-- 已驳回状态 -->
+              <button
+                v-if="task.status === 'rejected'"
+                type="button"
+                class="mt-0 inline-flex h-10 w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-border bg-input-bg px-4 text-[13.5px] font-semibold text-text-placeholder"
+                disabled
+              >
+                已驳回
+              </button>
+            </div>
+          </section>
+
+          <!-- 发布者卡片 -->
+          <section class="overflow-hidden rounded-xl border border-border bg-card shadow-soft" data-testid="task-detail-creator">
+            <div class="flex items-center gap-2.5 border-b border-border px-4 py-3">
+              <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
+                <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                </svg>
+              </span>
+              <h2 class="text-[14.5px] font-semibold leading-5 text-text-title">发布者</h2>
+            </div>
+            <div class="px-[18px] pb-[18px] pt-4">
+              <div class="flex items-center gap-2.5">
+                <span class="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full bg-success-soft text-sm font-semibold leading-none text-success">
+                  {{ (task.creator || '发').slice(0, 1) }}
+                </span>
+                <div class="min-w-0">
+                  <div class="truncate text-[13.5px] font-semibold leading-[19px] text-text-title">{{ task.creator || '发布者' }}</div>
+                  <div class="mt-px text-xs leading-[17px] text-text-placeholder">发布于 {{ formatDate(task.createdAt) }}</div>
+                </div>
+              </div>
+              <div class="mt-3.5 flex flex-col gap-2 border-t border-border pt-3">
+                <div class="flex items-center gap-1.5 text-[12.5px] text-text-body">
+                  <svg class="h-3.5 w-3.5 shrink-0 text-text-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z" />
+                  </svg>
+                  <span>发布社区：<b class="font-semibold text-text-title">{{ task.communityName || '未知社区' }}</b></span>
+                </div>
+                <div v-if="assignedUsers.length > 0" class="flex items-start gap-1.5 text-[12.5px] text-text-body">
+                  <svg class="mt-0.5 h-3.5 w-3.5 shrink-0 text-text-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
+                  </svg>
+                  <span>指定参与人员：<b class="font-semibold text-text-title">{{ assignedNames }}</b></span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </aside>
       </div>
-    </div>
+    </template>
 
     <!-- 凭证图片/文件预览弹层 -->
     <Teleport to="body">
@@ -678,21 +1062,23 @@
         class="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4"
         @click.self="proofPreviewUrl = null"
       >
-        <div class="relative max-w-[90vw] max-h-[90vh] bg-card rounded-2xl shadow-soft overflow-hidden">
+        <div class="relative max-h-[90vh] max-w-[90vw] overflow-hidden rounded-2xl bg-card shadow-soft">
           <img
             v-if="proofPreviewUrl"
             :src="proofPreviewUrl"
             alt="预览"
-            class="max-w-full max-h-[85vh] w-auto h-auto object-contain"
+            class="h-auto max-h-[85vh] w-auto max-w-full object-contain"
             @click.stop
           />
           <button
             type="button"
-            class="absolute top-2 right-2 w-10 h-10 rounded-full bg-black/50 text-white flex items-center justify-center hover:bg-black/70"
+            class="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white transition-colors hover:bg-black/70"
             aria-label="关闭"
             @click="proofPreviewUrl = null"
           >
-            ✕
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 18 18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
       </div>
@@ -701,10 +1087,8 @@
 </template>
 
 <script setup lang="ts">
-import { getTaskById, claimTask, getApiBaseUrl, markTransferCompleted, unmarkTransferCompleted, buildSemiTransferUrl, getWalletAddressByUserId, getFinalReward, getTaskTransactions } from '~/utils/api'
+import { getTaskById, claimTask, getApiBaseUrl, markTransferCompleted, unmarkTransferCompleted, buildSemiTransferUrl, getWalletAddressByUserId, getFinalReward, getTaskTransactions, getCommunityById } from '~/utils/api'
 import { useUserStore } from '~/stores/user'
-import PixelCard from '~/components/pixel/PixelCard.vue'
-import PixelButton from '~/components/pixel/PixelButton.vue'
 import { getTaskRewardSymbol, weiToToken, formatTaskRewardDisplay } from '~/utils/display'
 import { parseBeijingTime, getCurrentBeijingDate, formatBeijingTime } from '~/utils/time'
 import { withdrawTask, deleteTask, withdrawSubmission } from '~/utils/api'
@@ -737,7 +1121,7 @@ const task = ref<any>({
   submitDeadline: '',
   startDate: '',
   creator: '',
-  creatorId: '',  // ✅ 改为空字符串，因为creatorId是UUID (string)
+  creatorId: '',  // 改为空字符串，因为creatorId是UUID (string)
   submissionInstructions: '',
   proofConfig: null,
   proof: null as string | null, // 当前查看的参与者的凭证
@@ -777,6 +1161,148 @@ const taskRewardMax = computed(() => {
   return v != null ? Number(v) : null
 })
 const taskRewardDisplay = computed(() => formatTaskRewardDisplay(task.value))
+
+const rewardCapLabel = computed(() => (isRangeReward.value && !task.value.transferredAt ? '积分区间' : '固定奖励'))
+const rewardNote = computed(() => (isRangeReward.value && !task.value.transferredAt
+  ? '审核发放时在区间内确定最终积分'
+  : '任务审核通过后按结算类型发放'))
+
+const proofRequirementCount = computed(() => {
+  const c: any = task.value.proofConfig
+  if (!c) return 0
+  return (c.photo?.enabled ? 1 : 0) + (c.gps?.enabled ? 1 : 0) + (c.description?.enabled ? 1 : 0)
+})
+
+const claimedCount = computed(() => {
+  if (task.value.participantLimit && task.value.participantLimit > 1) {
+    return claimedParticipantsCount.value
+  }
+  return task.value.claimerId ? 1 : 0
+})
+
+const participantCountLabel = computed(() => {
+  const limit = task.value.participantLimit
+  const claimed = claimedCount.value
+  if (limit && limit > 1) return `最多 ${limit} 人（已领取 ${claimed} 人）`
+  if (limit === 1) return `1 人（已领取 ${claimed} 人）`
+  return `不限人数（已领取 ${claimed} 人）`
+})
+
+const formatGpsAccuracy = (accuracy: string) => {
+  const map: Record<string, string> = { high: '高精度', medium: '中等精度', low: '低精度' }
+  return map[accuracy] || accuracy
+}
+
+const daysUntil = (dateString: string | undefined | null): number | null => {
+  if (!dateString) return null
+  const target = parseBeijingTime(dateString)
+  if (!target) return null
+  return Math.ceil((target.getTime() - getCurrentBeijingDate().getTime()) / 86400000)
+}
+
+const formatDeadlineHint = (dateString: string | undefined | null, kind: 'claim' | 'submit'): string => {
+  if (!dateString) return '未设置'
+  const target = parseBeijingTime(dateString)
+  if (!target) return '未设置'
+  const diff = target.getTime() - getCurrentBeijingDate().getTime()
+  const label = kind === 'claim' ? '截止领取' : '截止提交'
+  if (diff <= 0) return kind === 'claim' ? '已截止领取' : '已截止提交'
+  const days = Math.ceil(diff / 86400000)
+  if (days <= 1) return `今天${label}`
+  return `${days} 天后${label}`
+}
+
+const startDateHint = computed(() => {
+  if (!task.value.startDate) return '已开始'
+  const start = parseBeijingTime(task.value.startDate)
+  if (!start) return '已开始'
+  const diff = start.getTime() - getCurrentBeijingDate().getTime()
+  if (diff <= 0) return '已开始，可正常领取'
+  const days = Math.ceil(diff / 86400000)
+  return days <= 1 ? '即将开始' : `${days} 天后开始`
+})
+
+const formatShortDate = (dateString: string | undefined | null) => {
+  if (!dateString) return '未设置'
+  return formatDate(dateString).replace(/^\d{4}年/, '')
+}
+
+const getParticipantStatusInfo = (participant: any): { text: string; tone: string; icon: string } => {
+  if (!participant?.claimerId) {
+    return { text: '未领取', tone: 'text-text-placeholder', icon: 'plus' }
+  }
+  const st = participant.status || ''
+  if (st === 'completed') return { text: '已完成', tone: 'text-success', icon: 'check' }
+  if (st === 'rejected') return { text: '已终止', tone: 'text-destructive', icon: 'x' }
+  if (st === 'under_review') return { text: '审核中', tone: 'text-warning', icon: 'clock' }
+  if (st === 'submitted' || participant.submittedAt) return { text: '已提交', tone: 'text-warning', icon: 'clock' }
+  return { text: '待提交', tone: 'text-primary', icon: 'upload' }
+}
+
+const participantAvatarClass = (participant: any, index: number) => {
+  if (!participant?.claimerId) return 'bg-input-bg text-text-placeholder ring-1 ring-inset ring-border'
+  if (participant.status === 'completed') return 'bg-success-soft text-success'
+  const palette = ['bg-success-soft text-success', 'bg-[#F1EEFF] text-[#5B3FC4]', 'bg-primary-soft text-primary']
+  return palette[index % palette.length]
+}
+
+const assignedUsers = computed(() => {
+  const ids: string[] = Array.isArray(task.value.assignedUserIds) ? task.value.assignedUserIds : []
+  return ids.map((id) => {
+    const name = getUserName(id) || '未知用户'
+    const claimed = (task.value.participantsList || []).some((p: any) => p.claimerId === id && p.claimedAt)
+      || task.value.claimerId === id
+    return { id, name, claimed }
+  })
+})
+
+const assignedNames = computed(() => assignedUsers.value.map((u) => u.name).join('、'))
+
+const proofContent = computed(() => {
+  const proof = task.value.proof
+  if (!proof || typeof proof !== 'string') {
+    return { description: '', files: [] as any[], gps: null as any, hasRealContent: false }
+  }
+  if (proof.trim().startsWith('{')) {
+    return parsedProofContent(proof)
+  }
+  return { description: proof, files: [] as any[], gps: null as any, hasRealContent: true }
+})
+
+const buildGpsMapUrl = (gps: any) => {
+  const lat = gps?.latitude || gps?.lat
+  const lng = gps?.longitude || gps?.lng
+  return `https://uri.amap.com/marker?position=${lng},${lat}&name=任务位置`
+}
+
+const showPendingReviewStep = computed(() => task.value.status === 'submitted' || task.value.status === 'under_review')
+
+const getTimelineBadgeText = (update: any): string => {
+  if (update?.action === '创建任务' || update?.title === '任务创建') return '已完成'
+  if (update?.action === '领取任务' || update?.title === '任务领取') return getStatusText(update?.status || 'claimed', task.value)
+  return getStatusText(update?.status || 'completed', task.value)
+}
+
+const getTimelineBadgeClass = (update: any): string => {
+  if (update?.action === '创建任务' || update?.title === '任务创建') return 'bg-success-soft text-success'
+  if (update?.action === '领取任务' || update?.title === '任务领取') return 'bg-primary-soft text-primary'
+  return getStatusPillClass(update?.status || 'completed')
+}
+
+const getTimelineNodeClass = (update: any): string => {
+  const st = update?.status
+  if (st === 'rejected') return 'bg-destructive-soft text-destructive'
+  if (st === 'submitted' || st === 'under_review' || update?.isRealTime) return 'bg-warning-soft text-warning'
+  if (st === 'claimed') return 'bg-primary-soft text-primary ring-[3px] ring-primary/10'
+  return 'bg-success-soft text-success'
+}
+
+const getTimelineIcon = (update: any): string => {
+  const st = update?.status
+  if (st === 'rejected') return 'x'
+  if (st === 'submitted' || st === 'under_review' || update?.isRealTime) return 'upload'
+  return 'check'
+}
 const settleAmountInput = ref('')
 const settleAmountValid = computed(() => {
   if (!isRangeReward.value) return true
@@ -1156,18 +1682,18 @@ const getStatusClass = (status: string): string => {
   return statusClassMap[status] || 'bg-muted/10 text-muted-foreground'
 }
 
-// 状态徽章样式类（像素风格）
-const getStatusBadgeClass = (status: string): string => {
-  const statusClassMap: Record<TaskStatus, string> = {
-    'unclaimed': 'bg-card text-text-title',
-    'unsubmit': 'bg-warning text-text-title',
-    'claimed': 'bg-warning text-text-title',
-    'submitted': 'bg-warning text-text-title',
-    'completed': 'bg-success text-white',
-    'under_review': 'bg-warning text-text-title',
-    'rejected': 'bg-destructive text-white'
+// 状态徽章样式类（浅色底 + 深色文字胶囊）
+const getStatusPillClass = (status: string): string => {
+  const statusClassMap: Record<string, string> = {
+    'unclaimed': 'bg-success-soft text-success',
+    'unsubmit': 'bg-primary-soft text-primary',
+    'claimed': 'bg-primary-soft text-primary',
+    'submitted': 'bg-warning-soft text-warning',
+    'completed': 'bg-success-soft text-success',
+    'under_review': 'bg-warning-soft text-warning',
+    'rejected': 'bg-destructive-soft text-destructive'
   }
-  return statusClassMap[status as TaskStatus] || 'bg-card text-text-title'
+  return statusClassMap[status] || 'bg-input-bg text-text-body ring-1 ring-inset ring-border'
 }
 
 // 格式化日期
@@ -1587,6 +2113,10 @@ const loadTask = async () => {
       submissionInstructions: currentTaskData.submissionInstructions || taskData.submissionInstructions || '',
       proofConfig: currentTaskData.proofConfig || taskData.proofConfig || null, // 获取证明配置
       proof: currentTaskData.proof || null, // 保存当前任务行的凭证（用于创建者查看）
+      tags: Array.isArray(currentTaskData.tags) && currentTaskData.tags.length > 0
+        ? currentTaskData.tags
+        : (Array.isArray(taskData.tags) ? taskData.tags : []),
+      communityName: '',
       timeline: currentTaskData.timeline || [], // 保存当前任务行的时间线数据
       updates: [],
       // 保存原始API数据字段用于时间线
@@ -1595,7 +2125,7 @@ const loadTask = async () => {
       claimedAt: currentTaskData.claimedAt,
       submittedAt: currentTaskData.submittedAt,
       completedAt: currentTaskData.completedAt,
-      transferredAt: currentTaskData.transferredAt || undefined, // ✅ 新增：从后端数据中读取转账状态
+      transferredAt: currentTaskData.transferredAt || undefined, // 新增：从后端数据中读取转账状态
       communityId: (currentTaskData as any).communityId || (taskData as any).communityId || (currentTaskData as any).taskInfo?.communityId || null,
       pointsMode: (currentTaskData as any).pointsMode || (taskData as any).pointsMode || (currentTaskData as any).taskInfo?.pointsMode || undefined,
       rewardMode:
@@ -1642,6 +2172,17 @@ const loadTask = async () => {
     
     // 获取任务奖励的积分符号
     taskRewardSymbol.value = await getTaskRewardSymbol(taskData)
+
+    // 解析任务所属社区名称（页头 / 发布者卡片展示）
+    const taskCommunityId = task.value.communityId
+    if (taskCommunityId) {
+      try {
+        const community = await getCommunityById(String(taskCommunityId), baseUrl)
+        task.value.communityName = community?.name || ''
+      } catch (_) {
+        task.value.communityName = ''
+      }
+    }
     
     // 生成进度时间线
     updateTimeline()
@@ -1826,6 +2367,9 @@ const switchParticipant = async (participantTaskId: string) => {
       task.value.submittedAt = participantTaskData.submittedAt
       task.value.completedAt = participantTaskData.completedAt
       task.value.transferredAt = participantTaskData.transferredAt
+      if (Array.isArray(participantTaskData.tags)) {
+        task.value.tags = participantTaskData.tags
+      }
       
       // 更新任务奖励的积分符号
       taskRewardSymbol.value = await getTaskRewardSymbol(participantTaskData)

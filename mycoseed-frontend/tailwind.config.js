@@ -11,14 +11,30 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // @nuxt/ui 会用运行时 CSS 变量接管 colors.primary，因此主色通过 app.config.ts 的 ui.primary = 'brand' 指定
+        brand: {
+          50: '#EFF6FF',
+          100: '#DBEAFE',
+          200: '#BFDBFE',
+          300: '#93C5FD',
+          400: '#60A5FA',
+          500: '#2563EB',
+          600: '#1D4ED8',
+          700: '#1E40AF',
+          800: '#1E3A8A',
+          900: '#1E3A8A',
+          950: '#172554'
+        },
         primary: {
-          DEFAULT: '#4F46E5',
-          hover: '#4338CA',
-          soft: '#EEF0FF',
+          DEFAULT: '#2563EB',
+          hover: '#1D4ED8',
+          soft: '#EFF6FF',
           foreground: '#ffffff'
         },
+        'primary-hover': '#1D4ED8',
+        'primary-soft': '#EFF6FF',
         accent: {
-          DEFAULT: '#4F46E5',
+          DEFAULT: '#2563EB',
           foreground: '#ffffff'
         },
         background: '#F4F6FB',
@@ -69,8 +85,7 @@ module.exports = {
       },
       boxShadow: {
         'soft': '0 1px 2px rgba(16, 24, 40, 0.04), 0 8px 24px rgba(16, 24, 40, 0.04)',
-        'soft-lg': '0 12px 32px rgba(16, 24, 40, 0.12)',
-        'primary': '0 8px 20px -8px rgba(79, 70, 229, 0.45)'
+        'soft-lg': '0 12px 32px rgba(16, 24, 40, 0.12)'
       }
     }
   },

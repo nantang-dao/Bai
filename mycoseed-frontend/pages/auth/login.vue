@@ -38,7 +38,7 @@
           type="button"
           data-testid="tab-phone"
           class="flex-1 h-9 rounded-md text-sm font-medium transition-colors"
-          :class="tab === 'phone' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+          :class="tab === 'phone' ? 'bg-white text-slate-900' : 'text-slate-500 hover:text-slate-700'"
           @click="tab = 'phone'"
         >
           手机
@@ -47,7 +47,7 @@
           type="button"
           data-testid="tab-email"
           class="flex-1 h-9 rounded-md text-sm font-medium transition-colors"
-          :class="tab === 'email' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'"
+          :class="tab === 'email' ? 'bg-white text-slate-900' : 'text-slate-500 hover:text-slate-700'"
           @click="tab = 'email'"
         >
           邮箱
@@ -65,7 +65,7 @@
             inputmode="numeric"
             maxlength="11"
             placeholder="请输入 11 位手机号"
-            class="w-full h-11 px-3 rounded-lg border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            class="w-full h-11 px-3 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             :disabled="loading"
           />
         </div>
@@ -76,7 +76,7 @@
             data-testid="input-email"
             type="email"
             placeholder="name@example.com"
-            class="w-full h-11 px-3 rounded-lg border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+            class="w-full h-11 px-3 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             :disabled="loading"
           />
         </div>
@@ -91,7 +91,7 @@
               inputmode="numeric"
               maxlength="6"
               placeholder="6 位验证码"
-              class="flex-1 h-11 px-3 rounded-lg border border-slate-200 text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              class="flex-1 h-11 px-3 rounded-lg border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
               :disabled="loading"
             />
             <button

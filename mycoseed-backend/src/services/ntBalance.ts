@@ -17,6 +17,17 @@ function optimismRpcUrl(): string {
   return 'https://mainnet.optimism.io'
 }
 
+// 复用 provider / decimals，避免每次请求新建连接与重复 decimals 调用
+let cachedProvider: JsonRpcProvider | null = null
+let cachedDecimals: number | null = null
+
+function getProvider(): JsonRpcProvider {
+  if (!cachedProvider) {
+    cachedProvider = new JsonRpcProvider(optimismRpcUrl(), 10, { staticNetwork: true })
+  }
+  return cachedProvider
+}
+
 /**
  * Read NT ERC20 balance for a wallet on Optimism.
  * Returns human-readable string, or null on missing address / read failure.
@@ -28,11 +39,17 @@ export async function getNtBalanceForAddress(
   if (!addr || !addr.startsWith('0x') || addr.length < 10) return null
 
   try {
-    const provider = new JsonRpcProvider(optimismRpcUrl(), 10)
+    const provider = getProvider()
     const token = new Contract(NT_TOKEN_ADDRESS, ERC20_ABI, provider)
+    const decimalsPromise: Promise<number> = cachedDecimals != null
+      ? Promise.resolve(cachedDecimals)
+      : (token.decimals() as Promise<number>).catch(() => 18).then((d) => {
+          cachedDecimals = d
+          return d
+        })
     const [raw, decimals] = await Promise.all([
       token.balanceOf(addr) as Promise<bigint>,
-      token.decimals().catch(() => 18) as Promise<number>,
+      decimalsPromise,
     ])
     const formatted = formatUnits(raw, Number(decimals) || 18)
     // trim trailing zeros but keep at least one digit

@@ -12,6 +12,11 @@ export default defineNuxtConfig({
     '@pinia/nuxt',
     '@nuxt/icon'
   ],
+  // 本站只做浅色界面：固定 light，避免系统深色模式触发 .dark / color-scheme:dark 把输入框渲染成黑底
+  colorMode: {
+    preference: 'light',
+    fallback: 'light'
+  },
   // #region agent log
   // Logging config load (server-side only)
   // #endregion

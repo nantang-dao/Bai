@@ -1,12 +1,109 @@
 import { Response } from 'express'
 import { supabase } from '../services/supabase'
 import { AuthRequest } from '../middleware/auth'
-import { getRemarkByTaskId, getRemarkByPoolId, getTransferByTxHash } from '../services/alchemy'
+import { getRemarkByTaskId, getRemarkByPoolId, getRemarksByTaskIds, getTransferByTxHash } from '../services/alchemy'
 
-// GET /api/transactions?task_id=xxx  OR  ?event_id=xxx
+// 链上无记录（负缓存）避免每次加载都从 fromBlock=0 扫链
+const NEGATIVE_CHAIN_CACHE_TTL_MS = 60_000
+const remarkMissCache = new Map<string, number>()
+// 批量接口后台补链期间去重，避免并发请求重复扫链
+const chainSyncInFlight = new Set<string>()
+
+function isCachedChainMiss(taskId: string): boolean {
+  const expires = remarkMissCache.get(taskId)
+  if (!expires) return false
+  if (expires > Date.now()) return true
+  remarkMissCache.delete(taskId)
+  return false
+}
+
+function cacheChainMiss(taskIds: string[]) {
+  const expiresAt = Date.now() + NEGATIVE_CHAIN_CACHE_TTL_MS
+  for (const id of taskIds) remarkMissCache.set(id, expiresAt)
+  if (remarkMissCache.size > 5000) {
+    const now = Date.now()
+    for (const [key, expires] of remarkMissCache) {
+      if (expires <= now) remarkMissCache.delete(key)
+    }
+  }
+}
+
+/**
+ * 批量接口后台补链：本地 transactions 缺少记录的任务，异步扫链并落库，
+ * 不阻塞当前响应，下次请求即可命中本地缓存。
+ */
+function scheduleTaskChainSync(taskIds: string[]) {
+  const runnable = taskIds.filter(id => !chainSyncInFlight.has(id))
+  if (!runnable.length) return
+  for (const id of runnable) chainSyncInFlight.add(id)
+
+  void (async () => {
+    try {
+      let remarksByTask: Awaited<ReturnType<typeof getRemarksByTaskIds>> = {}
+      try {
+        remarksByTask = await getRemarksByTaskIds(runnable)
+      } catch (chainError) {
+        // 扫链失败也要负缓存，避免每个请求都重复等待失败
+        console.error('[handleTasksTransactions] chain query error:', chainError)
+        cacheChainMiss(runnable)
+        return
+      }
+
+      cacheChainMiss(runnable.filter(id => !remarksByTask[id]?.length))
+
+      const jobs: Array<{ taskId: string; remark: NonNullable<typeof remarksByTask[string]>[number] }> = []
+      for (const taskId of runnable) {
+        for (const remark of remarksByTask[taskId] || []) jobs.push({ taskId, remark })
+      }
+      if (!jobs.length) return
+
+      await Promise.all(
+        jobs.map(async ({ taskId, remark }) => {
+          try {
+            const transfer = await getTransferByTxHash(remark.txHash)
+            if (!transfer) return
+
+            const record = {
+              tx_hash: remark.txHash,
+              chain: 'optimism',
+              sender_address: transfer.from,
+              receiver_address: transfer.to,
+              amount: transfer.value,
+              actual_amount: transfer.value,
+              expected_amount: null,
+              currency: 'NT',
+              status: 'success',
+              memo: remark.senderRemark,
+              task_id: taskId,
+              event_id: null,
+            }
+
+            const { error: insertError } = await supabase.from('transactions').insert(record)
+            if (insertError) {
+              console.error('[handleTasksTransactions] insert error:', insertError)
+            }
+          } catch (e) {
+            console.error('[handleTasksTransactions] transfer lookup error:', e)
+          }
+        })
+      )
+    } catch (e) {
+      console.error('[handleTasksTransactions] background sync error:', e)
+    } finally {
+      for (const id of runnable) chainSyncInFlight.delete(id)
+    }
+  })()
+}
+
+// GET /api/transactions?task_id=xxx  OR  ?event_id=xxx  OR  ?task_ids=a,b,c
 export const getTransactions = async (req: AuthRequest, res: Response) => {
   try {
-    const { task_id, event_id } = req.query
+    const { task_id, event_id, task_ids } = req.query
+
+    if (task_ids) {
+      const raw = Array.isArray(task_ids) ? task_ids.join(',') : String(task_ids)
+      return await handleTasksTransactions(req, res, raw)
+    }
 
     if (!task_id && !event_id) {
       return res.status(400).json({ error: 'task_id or event_id is required' })
@@ -23,6 +120,38 @@ export const getTransactions = async (req: AuthRequest, res: Response) => {
     console.error('[getTransactions] unexpected error:', error)
     return res.status(500).json({ error: 'Internal server error' })
   }
+}
+
+// 批量任务付款查询：一次本地 IN 查询直接返回 taskId -> records[]；
+// 本地缺失的任务在后台批量扫链补库（不阻塞首屏响应，负缓存/并发去重）。
+async function handleTasksTransactions(req: AuthRequest, res: Response, rawIds: string) {
+  const taskIds = [...new Set(rawIds.split(',').map(s => s.trim()).filter(Boolean))].slice(0, 500)
+  if (!taskIds.length) return res.json({})
+
+  const grouped: Record<string, any[]> = {}
+  for (const id of taskIds) grouped[id] = []
+
+  const { data: localRecords, error: localError } = await supabase
+    .from('transactions')
+    .select('*')
+    .in('task_id', taskIds)
+    .order('created_at', { ascending: false })
+
+  if (localError) {
+    console.error('[handleTasksTransactions] local query error:', localError)
+  } else {
+    for (const row of (localRecords || []) as any[]) {
+      if (row.task_id && grouped[row.task_id]) grouped[row.task_id].push(row)
+    }
+  }
+
+  const missing = taskIds.filter(id => grouped[id].length === 0)
+  if (!missing.length) return res.json(grouped)
+
+  const toQuery = missing.filter(id => !isCachedChainMiss(id))
+  if (toQuery.length) scheduleTaskChainSync(toQuery)
+
+  return res.json(grouped)
 }
 
 // 任务付款查询：按 taskId 精确匹配
@@ -43,6 +172,10 @@ async function handleTaskTransaction(req: AuthRequest, res: Response, taskId: st
     return res.json(localRecords)
   }
 
+  if (isCachedChainMiss(taskId)) {
+    return res.json([])
+  }
+
   // 2. 本地无记录，按 taskId 查链上 RemarkSaved 事件
   let remarks: Awaited<ReturnType<typeof getRemarkByTaskId>> = []
   try {
@@ -53,6 +186,7 @@ async function handleTaskTransaction(req: AuthRequest, res: Response, taskId: st
   }
 
   if (remarks.length === 0) {
+    cacheChainMiss([taskId])
     return res.json([])
   }
 

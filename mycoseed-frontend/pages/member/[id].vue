@@ -1,296 +1,767 @@
 <template>
-  <div class="min-h-screen pb-24">
-    <!-- 顶部个人信息区域 -->
-    <div class="mx-4 mt-4 relative">
-      <NuxtLink
-        v-if="isMyProfile"
-        to="/settings"
-        class="absolute top-2 right-2 z-10 w-10 h-10 flex items-center justify-center rounded-xl bg-input-bg border border-border text-text-title transition-all hover:scale-105 shadow-soft"
-        title="设置"
-      >
-        ⚙️
-      </NuxtLink>
-      <!-- 翻转卡片容器 -->
+  <div class="mx-auto w-full max-w-[1180px] pb-6" data-testid="member-profile-page">
+    <!-- 页面标题 -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="min-w-0">
+        <h1 class="text-2xl font-semibold leading-8 tracking-[0.005em] text-text-title">个人主页</h1>
+        <p class="mt-[3px] text-[13px] leading-5 text-text-body">查看个人资料、链上身份与任务动态</p>
+      </div>
+      <span class="inline-flex h-[34px] shrink-0 items-center gap-[7px] whitespace-nowrap rounded-full border border-border bg-card px-3 text-[12.5px] font-medium text-text-body">
+        <span class="h-[7px] w-[7px] rounded-full bg-success" />
+        当前社区 <b class="font-semibold text-text-title">{{ currentCommunityName }}</b>
+      </span>
+    </div>
+
+    <!-- Hero：资料卡 + 数字身份卡 -->
+    <section
+      class="mb-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_372px]"
+      data-testid="profile-hero"
+    >
+      <!-- 资料卡 -->
       <div
-        data-testid="member-flip-card"
-        class="flip-card-container"
-        :class="{ 'is-flipped': isFlipped, 'cursor-default': !canFlip, 'cursor-pointer': canFlip }"
-        @click="toggleFlip()"
+        class="flex min-w-0 flex-col rounded-xl border border-border bg-card px-5 pb-0 pt-5 shadow-soft sm:px-[26px] sm:pt-6"
+        data-testid="profile-card"
       >
-        <div class="flip-card-inner">
-          <!-- 卡片正面 -->
-          <div class="flip-card-face flip-card-front bg-white border border-border rounded-2xl shadow-soft p-6 pb-8 relative min-h-[340px] flex items-center justify-center">
-            <div class="flex flex-col items-center gap-4">
-        <!-- 头像 -->
-        <div class="relative">
-          <PixelAvatar
-            v-if="member?.avatar"
-            :src="member.avatar"
-            size="xl"
-          />
-          <PixelAvatar
-            v-else
-            :seed="member?.name || member?.avatarSeed || 'user'"
-            size="xl"
-          />
-        </div>
-
-        <!-- 姓名与简介 -->
-        <div class="text-center w-full max-w-xs">
-          <h1 class="font-bold text-2xl mb-1">{{ member?.name }}</h1>
-          <div v-if="member?.bio" class="text-sm text-gray-600 mt-2 px-4 max-w-xs mx-auto">
-            {{ member.bio }}
-          </div>
-          <div v-if="flipHintText" class="text-xs text-gray-400 mt-3 px-4">
-            {{ flipHintText }}
-          </div>
-        </div>
-            </div>
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-[18px]">
+          <!-- 头像 -->
+          <div class="shrink-0">
+            <PixelAvatar
+              v-if="member?.avatar"
+              :src="member.avatar"
+              size="xl"
+              class="!h-[88px] !w-[88px]"
+              data-testid="profile-avatar"
+            />
+            <PixelAvatar
+              v-else
+              :seed="member?.name || member?.avatarSeed || 'user'"
+              size="xl"
+              class="!h-[88px] !w-[88px]"
+              data-testid="profile-avatar"
+            />
           </div>
 
-          <!-- 卡片背面：整面阻止点击冒泡，避免误触翻转；需点击「返回」才翻回正面 -->
-          <div class="flip-card-face flip-card-back bg-white border border-border rounded-2xl shadow-soft p-6 pt-14 pb-8 relative" @click.stop>
-            <div class="flex flex-col gap-4">
-              <!-- 钱包地址（有地址才显示） -->
-              <div
+          <!-- 姓名 / 标识 / 简介 -->
+          <div class="min-w-0 flex-1 pt-0.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-[22px] font-semibold leading-7 tracking-[0.005em] text-text-title" data-testid="profile-name">
+                {{ member?.name || '—' }}
+              </h2>
+              <span class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-[#EEF1F6] px-2 text-[11.5px] font-semibold leading-none text-text-body">
+                成员
+              </span>
+              <span
                 v-if="walletAddress"
-                data-testid="member-wallet-bar"
-                class="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border border-border rounded-2xl shadow-soft-sm w-full min-w-0"
+                data-testid="profile-wallet-badge"
+                class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-success-soft px-2 text-[11.5px] font-semibold leading-none text-success"
               >
-                <PixelAvatar :seed="walletAddress || 'user'" size="sm" :fallback-text="currentChain.shortName" class="flex-shrink-0" />
-                <span class="text-base truncate flex-1">{{ truncatedAddress }}</span>
-                <button
-                  @click.stop="copyAddress"
-                  class="text-gray-400 hover:text-black transition-colors cursor-pointer flex-shrink-0"
-                  title="复制地址"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                  </svg>
-                </button>
-              </div>
-
-              <div class="flex flex-col items-center gap-3" :class="walletAddress ? 'mt-2' : ''">
-                <!-- 二维码（有地址才显示） -->
-                <div v-if="walletAddress" class="relative" data-testid="member-qr">
-                  <div v-if="qrCodeUrl" class="w-32 h-32 bg-white border-4 border-black p-2">
-                    <img :src="qrCodeUrl" alt="QR Code" class="w-full h-full image-pixelated" />
-                  </div>
-                  <div v-else class="w-32 h-32 bg-gray-100 border-4 border-black flex items-center justify-center">
-                    <span class="text-gray-400 text-sm">加载中...</span>
-                  </div>
-                </div>
-
-                <!-- 仅自己可见：积分汇总 -->
-                <div
-                  v-if="isMyProfile"
-                  data-testid="member-points"
-                  class="w-full max-w-xs text-center space-y-1.5"
-                >
-                  <template v-if="hasAnyPoints">
-                    <div
-                      v-if="showNt"
-                      data-testid="member-nt"
-                      class="text-xs text-text-body"
-                    >
-                      <span class="text-text-placeholder">NT</span>
-                      <span class="ml-1 font-medium">{{ ntBalanceDisplay }}</span>
-                    </div>
-                    <div
-                      v-for="row in offchainPoints"
-                      :key="row.communityId"
-                      class="text-xs text-text-body"
-                      data-testid="member-offchain-row"
-                    >
-                      <span class="text-text-placeholder">{{ row.communityName }} · {{ row.pointName }}</span>
-                      <span class="ml-1 font-medium">{{ formatPoints(row.balance) }}</span>
-                    </div>
-                  </template>
-                  <div
-                    v-else
-                    data-testid="member-points-empty"
-                    class="text-xs text-gray-400"
-                  >
-                    暂时还没有任何积分
-                  </div>
-                </div>
-
-                <!-- 返回正面 -->
-                <button type="button" @click.stop="toggleFlip" class="text-xs text-gray-400 hover:text-black mt-2">
-                  返回
-                </button>
-              </div>
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m4.5 12.75 6 6 9-13.5" />
+                </svg>
+                已关联 Semi
+              </span>
             </div>
+
+            <div class="mt-1.5 flex flex-wrap items-center gap-2 text-[12.5px] text-text-placeholder">
+              <span class="font-mono" data-testid="profile-handle">ID · {{ profileHandle || memberShortId }}</span>
+              <template v-if="joinedText">
+                <span class="h-[3px] w-[3px] rounded-full bg-[#C5CBDA]" />
+                <span data-testid="profile-joined">加入于 {{ joinedText }}</span>
+              </template>
+              <template v-if="currentCommunityName">
+                <span class="h-[3px] w-[3px] rounded-full bg-[#C5CBDA]" />
+                <span data-testid="profile-community">{{ currentCommunityName }}</span>
+              </template>
+            </div>
+
+            <p
+              v-if="member?.bio"
+              class="mt-2.5 max-w-[460px] text-[13.5px] leading-[22px] text-text-body"
+              data-testid="profile-bio"
+            >
+              {{ member.bio }}
+            </p>
+          </div>
+
+          <!-- 本人操作 -->
+          <div v-if="isMyProfile" class="flex shrink-0 items-center gap-2 pt-1">
+            <NuxtLink
+              to="/settings"
+              data-testid="profile-edit-link"
+              class="inline-flex h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-[15px] text-[13.5px] font-semibold text-white transition-colors hover:bg-primary-hover"
+            >
+              <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
+              </svg>
+              编辑资料
+            </NuxtLink>
+            <NuxtLink
+              to="/settings"
+              title="设置"
+              aria-label="设置"
+              data-testid="profile-settings-link"
+              class="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-border bg-card text-text-body transition-colors hover:border-border-strong hover:bg-muted hover:text-text-title"
+            >
+              <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 0 1 0 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 0 1 0-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281Z" />
+                <path d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+              </svg>
+            </NuxtLink>
+          </div>
+        </div>
+
+        <!-- 统计 -->
+        <div
+          class="mt-[22px] grid border-t border-[#EEF1F6]"
+          :class="isMyProfile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'"
+          data-testid="profile-stats"
+        >
+          <div
+            v-for="stat in profileStats"
+            :key="stat.key"
+            class="relative flex flex-col gap-0.5 px-3.5 pb-[18px] pt-4 first:pl-0"
+          >
+            <span
+              class="inline-flex items-center gap-[5px] text-[22px] font-bold leading-7 tracking-[-0.01em] tabular-nums"
+              :class="stat.accent ? 'text-primary' : 'text-text-title'"
+            >
+              <svg
+                v-if="stat.key === 'points'"
+                class="h-[17px] w-[17px]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="8.25" />
+                <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
+              </svg>
+              {{ stat.value }}
+            </span>
+            <span class="inline-flex items-center gap-1 text-xs text-text-placeholder">{{ stat.label }}</span>
           </div>
         </div>
       </div>
-    </div>
 
-    <!-- 商城付款提示（从预订跳转而来，默认在买家本人主页展示付款金额与备注） -->
-    <div v-if="marketPayHint" class="mx-4 mt-4 p-4 rounded-2xl border-2 border-amber-500 bg-amber-50">
-      <div class="text-sm font-bold text-amber-900 mb-2">商城付款信息</div>
-      <p v-if="marketPayToId" class="text-sm text-amber-900 mb-2">
-        请将款项转至
-        <NuxtLink :to="`/member/${marketPayToId}`" class="underline font-bold text-primary">卖家主页</NuxtLink>
-        展示的钱包地址。
-      </p>
-      <p v-else class="text-sm text-amber-900">请在钱包转账时填写以下金额与备注。</p>
-      <ul class="mt-2 text-sm text-amber-900 space-y-1">
-        <li>金额：<span class="font-mono font-bold">{{ marketPayHint.amount }}</span></li>
-        <li>备注：<span class="font-mono break-all">{{ marketPayHint.remark }}</span></li>
-      </ul>
-      <button
-        type="button"
-        class="mt-3 text-xs text-amber-800 underline"
-        @click="copyMarketPaySummary"
+      <!-- 数字身份卡 -->
+      <aside
+        class="flex min-w-0 flex-col rounded-xl border border-border bg-card px-5 pb-4 pt-5 shadow-soft"
+        aria-label="数字身份与积分"
+        data-testid="profile-wallet"
       >
-        复制金额与备注
-      </button>
-    </div>
-
-    <!-- 下方 Tab 区域 -->
-    <div class="mt-4 px-4">
-      <!-- 顶级 Tab：我参与的 / 我发布的 / 待付款 -->
-      <div class="flex items-center justify-between border-b-2 border-black mb-4 gap-4">
-        <div class="flex overflow-x-auto scrollbar-hide flex-1">
-          <button
-            v-for="tab in visibleTabs"
-            :key="tab.id"
-            @click="activeTab = tab.id; activeFilter = 'all'"
-            :class="[
-              'px-3 py-2 font-bold text-sm whitespace-nowrap transition-colors',
-              activeTab === tab.id ? 'bg-black text-white' : 'text-gray-500 hover:bg-gray-100'
-            ]"
+        <div class="mb-3.5 flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <span class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-primary-soft text-primary">
+              <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3" />
+              </svg>
+            </span>
+            <div>
+              <div class="text-sm font-semibold leading-[19px] text-text-title">数字身份</div>
+              <div class="mt-px text-[11.5px] leading-4 text-text-placeholder">Semi 与链上钱包</div>
+            </div>
+          </div>
+          <span
+            v-if="walletAddress"
+            class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-success-soft px-2 text-[11.5px] font-semibold leading-none text-success"
           >
-            {{ tab.label }}
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m4.5 12.75 6 6 9-13.5" />
+            </svg>
+            已关联
+          </span>
+          <span
+            v-else
+            class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-[#EEF1F6] px-2 text-[11.5px] font-semibold leading-none text-text-body"
+          >
+            未关联
+          </span>
+        </div>
+
+        <!-- 已关联钱包 -->
+        <div
+          v-if="walletAddress"
+          class="rounded-[10px] border border-border bg-muted p-3"
+          data-testid="member-wallet-bar"
+        >
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <span class="text-[11.5px] font-medium tracking-[0.01em] text-text-placeholder">链上地址</span>
+            <span class="inline-flex h-[22px] items-center gap-[5px] whitespace-nowrap rounded-full border border-border bg-card px-2 text-[11px] font-semibold text-text-title">
+              <span class="h-[7px] w-[7px] rounded-full bg-[#FF0420]" />
+              {{ currentChain.name }}
+            </span>
+          </div>
+          <div class="flex items-center gap-1.5">
             <span
-              v-if="isMyProfile && tab.id === 'PAYMENT' && pendingPaymentCount > 0"
-              class="ml-1 text-orange-500"
-            >({{ pendingPaymentCount }})</span>
+              class="flex h-[34px] min-w-0 flex-1 items-center overflow-hidden whitespace-nowrap rounded-lg border border-border bg-card px-2.5 font-mono text-[12.5px] tracking-[0.01em] text-text-title"
+              :title="walletAddress"
+              data-testid="profile-wallet-address"
+            >
+              {{ truncatedAddress }}
+            </span>
+            <button
+              type="button"
+              class="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border border-border bg-card text-text-body transition-colors hover:border-border-strong hover:bg-muted hover:text-text-title"
+              title="复制地址"
+              aria-label="复制地址"
+              data-testid="profile-wallet-copy"
+              @click.stop="copyAddress"
+            >
+              <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" />
+              </svg>
+            </button>
+            <a
+              :href="explorerUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] border border-border bg-card text-text-body transition-colors hover:border-border-strong hover:bg-muted hover:text-text-title"
+              title="在区块浏览器中查看"
+              aria-label="在区块浏览器中查看"
+              data-testid="profile-wallet-explorer"
+              @click.stop
+            >
+              <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+              </svg>
+            </a>
+          </div>
+          <div class="mt-2.5 flex items-center gap-3">
+            <div
+              class="h-[58px] w-[58px] shrink-0 rounded-lg border border-border bg-white p-1"
+              aria-label="钱包地址二维码"
+              data-testid="member-qr"
+            >
+              <svg viewBox="0 0 21 21" shape-rendering="crispEdges" class="h-full w-full" aria-hidden="true">
+                <rect
+                  v-for="(cell, idx) in qrRects"
+                  :key="idx"
+                  :x="cell.x"
+                  :y="cell.y"
+                  :width="cell.w"
+                  :height="cell.h"
+                  :fill="cell.fill"
+                />
+              </svg>
+            </div>
+            <div class="min-w-0 text-xs leading-[18px] text-text-body">
+              <b class="block text-[12.5px] font-semibold text-text-title">Semi 账号已关联</b>
+              扫码或复制地址即可向该钱包转账
+              <div class="mt-0.5 text-[11.5px] text-text-placeholder">网络 {{ currentChain.name }} · 原生代币 {{ currentChain.nativeCurrency.symbol }}</div>
+              <div v-if="semiId" class="mt-0.5 truncate font-mono text-[11px] text-text-placeholder" data-testid="profile-semi-id">
+                Semi ID · {{ semiId }}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 未关联钱包 -->
+        <div
+          v-else
+          class="flex flex-col gap-2.5 rounded-[10px] border border-dashed border-border-strong bg-muted p-3.5"
+          data-testid="profile-wallet-unlinked"
+        >
+          <div class="flex items-center justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="text-[13px] font-semibold text-text-title">数字身份</div>
+              <div class="mt-0.5 text-xs leading-[18px] text-text-placeholder">
+                {{ isMyProfile ? '尚未关联 Semi，关联后将自动同步链上地址与积分资产' : '对方尚未关联 Semi 钱包' }}
+              </div>
+            </div>
+            <span class="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full bg-[#EEF1F6] px-2 text-[11.5px] font-semibold leading-none text-text-body">
+              未关联
+            </span>
+          </div>
+          <div v-if="isMyProfile">
+            <NuxtLink
+              to="/settings"
+              data-testid="profile-link-semi"
+              class="inline-flex h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3 text-[13px] font-semibold text-white transition-colors hover:bg-primary-hover"
+            >
+              <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 1 1.242 7.244" />
+              </svg>
+              关联 Semi
+            </NuxtLink>
+          </div>
+        </div>
+
+        <!-- 积分资产（仅自己可见） -->
+        <div
+          v-if="isMyProfile"
+          class="mt-3 border-t border-[#EEF1F6] pt-3"
+          data-testid="member-points"
+        >
+          <div class="mb-1.5 flex items-center justify-between gap-2">
+            <span class="text-[11.5px] font-medium tracking-[0.01em] text-text-placeholder">积分资产</span>
+            <span class="inline-flex items-center gap-[3px] text-[11px] text-text-placeholder">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+              </svg>
+              仅自己可见
+            </span>
+          </div>
+          <template v-if="hasAnyPoints">
+            <div
+              v-if="showNt"
+              data-testid="member-nt"
+              class="flex items-center justify-between gap-2.5 py-1 text-[12.5px] text-text-body"
+            >
+              <span class="inline-flex min-w-0 items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap">
+                <span class="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full bg-primary-soft px-1.5 text-[11px] font-semibold leading-none text-primary">NT</span>
+                NT
+              </span>
+              <span class="font-semibold tabular-nums text-primary">{{ ntBalanceDisplay }}</span>
+            </div>
+            <div
+              v-for="row in offchainPoints"
+              :key="row.communityId"
+              data-testid="member-offchain-row"
+              class="flex items-center justify-between gap-2.5 py-1 text-[12.5px] text-text-body"
+            >
+              <span class="inline-flex min-w-0 items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap">
+                {{ row.communityName }} · {{ row.pointName }}
+              </span>
+              <span class="font-semibold tabular-nums text-text-title">{{ formatPoints(row.balance) }}</span>
+            </div>
+          </template>
+          <div
+            v-else
+            data-testid="member-points-empty"
+            class="mt-2.5 rounded-lg border border-[#EEF1F6] bg-muted px-3.5 py-3.5 text-center text-[12.5px] text-text-placeholder"
+          >
+            暂时还没有任何积分
+          </div>
+        </div>
+
+        <!-- 底部关联信息 -->
+        <div class="mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-text-placeholder">
+          <span class="min-w-0 truncate">{{ walletFootText }}</span>
+          <NuxtLink
+            v-if="isMyProfile"
+            to="/settings"
+            data-testid="profile-manage-link"
+            class="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-primary hover:text-primary-hover"
+          >
+            管理关联
+            <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+            </svg>
+          </NuxtLink>
+        </div>
+      </aside>
+    </section>
+
+    <!-- 商城付款提示 -->
+    <div
+      v-if="marketPayHint"
+      class="mb-5 flex items-start gap-3.5 rounded-xl border border-[#FDE3BE] bg-[#FFFBF4] px-[18px] py-4"
+      data-testid="profile-pay-hint"
+    >
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-warning-soft text-warning">
+        <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5A2.25 2.25 0 0 0 4.5 19.5Z" />
+        </svg>
+      </span>
+      <div class="min-w-0 flex-1">
+        <div class="mb-[3px] flex items-center gap-2 text-[13.5px] font-semibold text-[#7C3A07]">商城付款信息</div>
+        <p class="text-[12.5px] leading-5 text-[#8A4B12]">
+          <template v-if="marketPayToId">
+            请将款项转至
+            <NuxtLink :to="`/member/${marketPayToId}`" class="font-semibold text-primary underline underline-offset-2">卖家主页</NuxtLink>
+            展示的钱包地址。
+          </template>
+          <template v-else>请在钱包转账时填写以下金额与备注。</template>
+        </p>
+        <div class="mt-2.5 flex flex-wrap items-center gap-2">
+          <span class="inline-flex h-8 items-center gap-[7px] rounded-lg border border-[#FDE3BE] bg-white px-2.5 text-[12.5px] text-[#7C3A07]">
+            金额 <b class="font-mono font-semibold text-[#5C2C05]">{{ marketPayHint.amount }}</b>
+          </span>
+          <span class="inline-flex min-h-8 max-w-full items-center gap-[7px] rounded-lg border border-[#FDE3BE] bg-white px-2.5 py-1 text-[12.5px] text-[#7C3A07]">
+            备注 <b class="break-all font-mono font-semibold text-[#5C2C05]">{{ marketPayHint.remark }}</b>
+          </span>
+        </div>
+        <div class="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            class="inline-flex h-[30px] items-center justify-center gap-1.5 whitespace-nowrap rounded-[7px] border border-[#FDE3BE] bg-white px-2.5 text-[12.5px] font-medium text-[#8A4B12] transition-colors hover:bg-[#FFF7EB]"
+            data-testid="profile-pay-copy"
+            @click="copyMarketPaySummary"
+          >
+            <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" />
+            </svg>
+            复制金额与备注
           </button>
         </div>
       </div>
+    </div>
 
-      <!-- 二级筛选（待付款 Tab 不显示） -->
-      <div v-if="activeTab !== 'PAYMENT'" class="flex gap-2 mb-4 overflow-x-auto scrollbar-hide">
+    <!-- Tabs + 状态筛选 -->
+    <section
+      class="mb-[18px] rounded-xl border border-border bg-card px-[18px] py-3.5 shadow-soft"
+      aria-label="任务筛选"
+      data-testid="profile-tabs"
+    >
+      <div
+        class="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[10px] bg-muted p-1 ring-1 ring-inset ring-border"
+        role="tablist"
+        aria-label="内容分类"
+      >
         <button
-          v-for="filter in currentFilterTabs"
-          :key="filter.id"
-          @click="activeFilter = filter.id"
-          :class="[
-            'px-3 py-1 text-xs font-bold whitespace-nowrap rounded-full transition-colors',
-            activeFilter === filter.id ? 'bg-black text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          ]"
+          v-for="tab in visibleTabs"
+          :key="tab.id"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab.id"
+          :data-testid="`profile-tab-${tab.id.toLowerCase()}`"
+          class="inline-flex h-8 items-center gap-[7px] whitespace-nowrap rounded-lg px-[13px] text-[13px] font-medium transition-colors"
+          :class="activeTab === tab.id ? 'bg-card font-semibold text-primary shadow-[0_1px_2px_rgba(16,24,40,0.06),0_1px_3px_rgba(16,24,40,0.08)]' : 'text-text-body hover:text-text-title'"
+          @click="selectTab(tab.id)"
         >
-          {{ filter.label }}
+          {{ tab.label }}
+          <span
+            class="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold leading-none tabular-nums"
+            :class="activeTab === tab.id
+              ? 'bg-primary-soft text-primary'
+              : (tab.id === 'PAYMENT' ? 'bg-warning-soft text-warning' : 'bg-[#EEF1F6] text-text-body')"
+            :data-testid="`profile-tab-count-${tab.id.toLowerCase()}`"
+          >
+            {{ tabCount(tab.id) }}
+          </span>
         </button>
       </div>
 
-      <!-- Tab 内容 -->
-      <div class="min-h-[300px]">
-        <!-- 加载状态 -->
-        <div v-if="loadingTasks || loadingPending || loadingEvents" class="text-center py-8 text-gray-500">
-          加载中...
+      <div
+        v-if="currentFilterTabs.length > 0"
+        class="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF1F6] pt-3"
+      >
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="任务状态筛选" data-testid="profile-filters">
+          <button
+            v-for="filter in currentFilterTabs"
+            :key="filter.id"
+            type="button"
+            :data-testid="`profile-filter-${filter.id}`"
+            class="inline-flex h-[30px] items-center whitespace-nowrap rounded-lg border px-3 text-[12.5px] font-medium transition-colors"
+            :class="activeFilter === filter.id
+              ? 'border-primary bg-primary font-semibold text-white'
+              : 'border-border bg-card text-text-body hover:border-border-strong hover:bg-muted hover:text-text-title'"
+            @click="activeFilter = filter.id"
+          >
+            {{ filter.label }}
+          </button>
+        </div>
+        <span class="whitespace-nowrap text-xs tabular-nums text-text-placeholder" data-testid="profile-result-count">
+          共 {{ resultCount }} 项
+        </span>
+      </div>
+      <div v-else class="mt-3 flex items-center justify-end border-t border-[#EEF1F6] pt-3">
+        <span class="whitespace-nowrap text-xs tabular-nums text-text-placeholder" data-testid="profile-result-count">
+          共 {{ resultCount }} 项
+        </span>
+      </div>
+    </section>
+
+    <!-- Tab 内容 -->
+    <div class="min-h-[300px]">
+      <!-- 加载状态 -->
+      <div
+        v-if="isLoadingCurrentTab"
+        class="flex items-center justify-center gap-2 py-10 text-text-placeholder"
+        data-testid="profile-loading"
+      >
+        <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+        </svg>
+        <span>加载中...</span>
+      </div>
+
+      <template v-else>
+        <!-- 任务列表加载失败 -->
+        <div
+          v-if="tasksLoadError && activeTab !== 'PAYMENT'"
+          class="flex flex-col items-center rounded-xl border border-[#EEF1F6] bg-card px-5 py-10 text-center"
+          data-testid="profile-feed-error"
+        >
+          <span class="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-destructive-soft text-destructive">
+            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+            </svg>
+          </span>
+          <div class="mb-4 text-sm text-text-body">{{ tasksLoadError }}</div>
+          <button
+            type="button"
+            class="inline-flex h-[34px] items-center justify-center rounded-lg bg-primary px-3 text-[13px] font-semibold text-white transition-colors hover:bg-primary-hover"
+            data-testid="profile-retry"
+            @click="retryLoadTasks"
+          >
+            点击重试
+          </button>
         </div>
 
-        <template v-else>
-          <!-- 任务列表加载失败 -->
-          <div
-            v-if="tasksLoadError && activeTab !== 'PAYMENT'"
-            class="text-center py-12"
-          >
-            <div class="text-4xl mb-4">⚠️</div>
-            <div class="text-gray-500 mb-4">{{ tasksLoadError }}</div>
-            <button
-              type="button"
-              class="px-4 py-2 rounded-xl bg-black text-white text-sm font-bold hover:opacity-90"
-              @click="retryLoadTasks"
-            >
-              点击重试
-            </button>
-          </div>
-
-          <!-- 待付款 Tab -->
-          <div v-else-if="activeTab === 'PAYMENT'" class="space-y-3">
-            <div
+        <!-- 待付款 Tab -->
+        <template v-else-if="activeTab === 'PAYMENT'">
+          <div v-if="pendingFeed.length > 0" class="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="profile-feed">
+            <article
               v-for="item in pendingFeed"
               :key="item.id"
-              class="bg-white border border-orange-200 rounded-2xl p-4 shadow-soft-sm hover:shadow-soft transition-shadow cursor-pointer"
+              class="flex min-w-0 cursor-pointer flex-col rounded-xl border border-border bg-card px-[18px] pb-3.5 pt-4 shadow-soft transition-shadow hover:border-border-strong"
+              data-testid="profile-feed-card"
+              :data-kind="item.type"
               @click="navigateTo(item.sourceUrl)"
             >
-              <div class="flex justify-between items-start gap-2">
-                <div class="min-w-0">
-                  <span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded">{{ item.typeLabel }}</span>
-                  <div class="font-bold text-lg leading-tight mt-1">{{ item.title }}</div>
+              <div class="mb-2.5 flex items-center justify-between gap-2.5">
+                <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-md bg-[#F1F4F9] px-2 text-[11.5px] font-medium text-text-body">
+                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                    </svg>
+                    {{ item.typeLabel }}
+                  </span>
                 </div>
-                <span class="font-bold text-xs text-orange-600 bg-orange-50 px-2 py-0.5 rounded shrink-0">
+                <span class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-warning-soft px-2 text-[11.5px] font-semibold leading-none text-warning">
                   {{ getEventPaymentStatusLabel(item.status) }}
                 </span>
               </div>
-              <div class="text-sm text-gray-600 mt-2">{{ item.amount }} 积分</div>
-            </div>
-            <div v-if="pendingFeed.length === 0" class="text-center py-12">
-              <div class="text-4xl mb-4">✅</div>
-              <div class="text-gray-500">暂无待付款项</div>
-            </div>
+              <h3 class="text-[15px] font-semibold leading-[22px] text-text-title">{{ item.title }}</h3>
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2.5 text-[12.5px]">
+                <span class="inline-flex items-center gap-[5px] font-semibold tabular-nums text-warning">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" />
+                    <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
+                  </svg>
+                  {{ item.amount }} 积分
+                </span>
+              </div>
+              <div class="mt-3.5 flex items-center justify-between gap-2.5 border-t border-[#EEF1F6] pt-3">
+                <span class="inline-flex items-center gap-[5px] whitespace-nowrap text-xs text-text-placeholder">
+                  <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
+                  </svg>
+                  {{ pendingSourceLabel(item) }}
+                </span>
+                <div class="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="inline-flex h-[30px] items-center justify-center whitespace-nowrap rounded-[7px] border border-border bg-card px-2.5 text-[12.5px] font-medium text-text-title transition-colors hover:border-border-strong hover:bg-muted"
+                    data-testid="profile-card-detail"
+                    @click.stop="navigateTo(item.sourceUrl)"
+                  >
+                    查看详情
+                  </button>
+                  <button
+                    v-if="item.status !== 'pending_transfer'"
+                    type="button"
+                    class="inline-flex h-[30px] items-center justify-center whitespace-nowrap rounded-[7px] bg-primary px-2.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-primary-hover"
+                    @click.stop="navigateTo(item.sourceUrl)"
+                  >
+                    去付款
+                  </button>
+                </div>
+              </div>
+            </article>
           </div>
+          <div
+            v-else
+            class="flex flex-col items-center rounded-xl border border-[#EEF1F6] bg-gradient-to-b from-[#FBFCFF] to-white px-5 pb-8 pt-[34px] text-center"
+            data-testid="profile-empty"
+          >
+            <span class="mb-3.5 flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary ring-1 ring-inset ring-primary/10">
+              <svg class="h-[26px] w-[26px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 12h3.75M9 15h3.75M9 18h3.75m3-6v7.5M7.5 3h9a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-9a2.25 2.25 0 0 1-2.25-2.25V5.25A2.25 2.25 0 0 1 7.5 3Z" />
+              </svg>
+            </span>
+            <h3 class="text-[15px] font-semibold text-text-title" data-testid="profile-empty-title">{{ emptyTabMessage }}</h3>
+            <p class="mt-1.5 max-w-[320px] text-[12.5px] text-text-placeholder">当前没有待付款项，新的付款提醒会显示在这里。</p>
+          </div>
+        </template>
 
-          <!-- 我参与的 / 我发布的：任务+活动混排 -->
-          <div v-else-if="currentFeed.length > 0" class="space-y-4">
-            <div
+        <!-- 我参与的 / 我发布的：任务 + 活动混排 -->
+        <template v-else-if="currentFeed.length > 0">
+          <div class="grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="profile-feed">
+            <article
               v-for="item in currentFeed"
               :key="item.id"
-              class="bg-white border border-border rounded-2xl p-4 shadow-soft-sm hover:shadow-soft transition-shadow cursor-pointer"
+              class="flex min-w-0 cursor-pointer flex-col rounded-xl border border-border bg-card px-[18px] pb-3.5 pt-4 shadow-soft transition-shadow hover:border-border-strong"
+              data-testid="profile-feed-card"
+              :data-kind="item.kind"
               @click="navigateTo(item.sourceUrl)"
             >
-              <div class="flex justify-between items-start gap-2 mb-1">
-                <div class="min-w-0 flex-1">
-                  <span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded mr-1">
-                    {{ item.kind === 'event' ? '📅 活动' : '📋 任务' }}
+              <div class="mb-2.5 flex items-center justify-between gap-2.5">
+                <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span
+                    class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-md px-2 text-[11.5px] font-medium"
+                    :class="item.kind === 'event' ? 'bg-[#F1EEFF] text-[#5B3FC4]' : 'bg-[#F1F4F9] text-text-body'"
+                  >
+                    <svg v-if="item.kind === 'event'" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                    </svg>
+                    <svg v-else class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M9 12h3.75M9 15h3.75M9 18h3.75m3-6v7.5M7.5 3h9a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-9a2.25 2.25 0 0 1-2.25-2.25V5.25A2.25 2.25 0 0 1 7.5 3Z" />
+                    </svg>
+                    {{ item.kind === 'event' ? '活动' : '任务' }}
                   </span>
                   <span
                     v-if="item.needsPayment && activeTab === 'ACCEPTED'"
-                    class="text-[10px] font-bold text-orange-600 bg-orange-50 px-2 py-0.5 rounded"
-                  >待付款</span>
-                  <div class="font-bold text-lg leading-tight mt-1">{{ item.title }}</div>
-                </div>
-                <div
-                  v-if="item.kind === 'task' && item.task?.status === 'completed' && activeTab === 'ACCEPTED'"
-                  class="font-bold text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded shrink-0"
-                >
-                  +{{ item.task.reward }} {{ taskRewardSymbols[item.task.id] || '积分' }}
-                </div>
-              </div>
-              <div v-if="item.kind === 'task' && item.task" class="flex items-center gap-2 mb-2 flex-wrap">
-                <span
-                  v-if="item.statusText"
-                  :class="item.statusBadgeClass"
-                >{{ item.statusText }}</span>
-                <template v-if="item.task.status === 'completed' && activeTab === 'PUBLISHED'">
-                  <span v-if="taskChainMap[item.task.id]?.length" class="font-bold text-[10px] text-green-600 bg-green-50 px-2 py-0.5 rounded">
-                    已转账 {{ weiToToken(taskChainMap[item.task.id][0]?.actual_amount || taskChainMap[item.task.id][0]?.amount) || item.task.reward }} 积分
+                    class="inline-flex h-[22px] items-center gap-1 whitespace-nowrap rounded-full bg-warning-soft px-2 text-[11.5px] font-semibold leading-none text-warning"
+                  >
+                    待付款
                   </span>
-                  <span v-else-if="item.task.transferredAt" class="font-bold text-[10px] text-orange-600 bg-orange-50 px-2 py-0.5 rounded">
-                    已标记转账 {{ item.task.reward }} 积分
+                </div>
+
+                <!-- 右上角状态徽章 -->
+                <template v-if="item.kind === 'task' && item.task">
+                  <span
+                    v-if="item.task.status === 'completed' && activeTab === 'ACCEPTED'"
+                    class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-success-soft px-2 text-[11.5px] font-semibold leading-none text-success"
+                  >
+                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                    已完成
                   </span>
-                  <span v-else class="font-bold text-[10px] text-orange-600 bg-orange-50 px-2 py-0.5 rounded">
-                    待转账 {{ item.task.reward }} 积分
+                  <span
+                    v-else-if="settlementText(item)"
+                    class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11.5px] font-semibold leading-none"
+                    :class="badgeClass(settlementTone(item))"
+                    data-testid="profile-settlement-badge"
+                  >
+                    {{ settlementText(item) }}
+                  </span>
+                  <span
+                    v-else-if="item.statusText"
+                    class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[11.5px] font-semibold leading-none"
+                    :class="badgeClass(statusTone(item.statusText))"
+                    data-testid="profile-status-badge"
+                  >
+                    {{ item.statusText }}
                   </span>
                 </template>
               </div>
-              <div class="text-xs text-gray-500">{{ item.dateLabel }}</div>
-              <div v-if="item.amountLabel" class="text-sm text-gray-600 mt-1">{{ item.amountLabel }}</div>
-              <div v-if="item.description" class="text-xs text-gray-600 mt-1 line-clamp-2">{{ item.description }}</div>
-            </div>
-          </div>
 
-          <!-- 空状态 -->
-          <div v-else class="text-center py-12">
-            <div class="text-4xl mb-4">📋</div>
-            <div class="text-gray-500">{{ emptyTabMessage }}</div>
+              <h3 class="text-[15px] font-semibold leading-[22px] text-text-title line-clamp-1" data-testid="profile-card-title">
+                {{ item.title }}
+              </h3>
+              <p
+                v-if="item.description"
+                class="mt-1.5 text-[13px] leading-5 line-clamp-2"
+                :class="isRejectedItem(item) ? 'text-[#8A3A3A]' : 'text-text-body'"
+                data-testid="profile-card-desc"
+              >
+                {{ item.description }}
+              </p>
+
+              <div class="mt-3 flex flex-wrap items-center justify-between gap-2.5 text-[12.5px]">
+                <span
+                  v-if="item.kind === 'task' && item.task && item.task.status === 'completed' && activeTab === 'ACCEPTED'"
+                  class="inline-flex items-center gap-[5px] font-semibold tabular-nums text-success"
+                  data-testid="profile-card-reward"
+                >
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" />
+                    <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
+                  </svg>
+                  +{{ item.task.reward }} {{ taskRewardSymbols[item.task.id] || '积分' }}
+                </span>
+                <span
+                  v-else-if="item.amountLabel"
+                  class="inline-flex items-center gap-[5px] font-semibold tabular-nums"
+                  :class="item.needsPayment ? 'text-warning' : 'text-primary'"
+                >
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" />
+                    <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
+                  </svg>
+                  {{ item.amountLabel }}
+                </span>
+                <span v-else-if="item.kind === 'task' && item.task" class="inline-flex items-center gap-[5px] font-semibold tabular-nums text-text-title">
+                  <svg class="h-3.5 w-3.5 text-text-placeholder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" />
+                    <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
+                  </svg>
+                  {{ item.task.reward }} {{ taskRewardSymbols[item.task.id] || '积分' }}
+                </span>
+                <span v-if="item.dateLabel" class="inline-flex items-center gap-[5px] whitespace-nowrap text-xs text-text-placeholder" data-testid="profile-card-time">
+                  <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="8.25" />
+                    <path d="M12 7.5V12l3 1.75" />
+                  </svg>
+                  {{ item.dateLabel }}
+                </span>
+              </div>
+
+              <div class="mt-3.5 flex items-center justify-between gap-2.5 border-t border-[#EEF1F6] pt-3">
+                <span class="inline-flex items-center gap-[5px] whitespace-nowrap text-xs text-text-placeholder">
+                  <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 21v-8.25M15.75 21v-8.25M8.25 21v-8.25M3 9l9-6 9 6m-1.5 12V10.332A48.36 48.36 0 0 0 12 9.75c-2.551 0-5.056.2-7.5.582V21M3 21h18M12 6.75h.008v.008H12V6.75Z" />
+                  </svg>
+                  {{ feedSourceLabel(item) }}
+                </span>
+                <div class="ml-auto flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    class="inline-flex h-[30px] items-center justify-center whitespace-nowrap rounded-[7px] border border-border bg-card px-2.5 text-[12.5px] font-medium text-text-title transition-colors hover:border-border-strong hover:bg-muted"
+                    data-testid="profile-card-detail"
+                    @click.stop="navigateTo(item.sourceUrl)"
+                  >
+                    查看详情
+                  </button>
+                  <button
+                    v-if="canSubmitTask(item)"
+                    type="button"
+                    class="inline-flex h-[30px] items-center justify-center whitespace-nowrap rounded-[7px] bg-primary px-2.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-primary-hover"
+                    data-testid="profile-card-submit"
+                    @click.stop="navigateTo(item.sourceUrl)"
+                  >
+                    提交凭证
+                  </button>
+                </div>
+              </div>
+            </article>
           </div>
         </template>
-      </div>
+
+        <!-- 空状态 -->
+        <div
+          v-else
+          class="flex flex-col items-center rounded-xl border border-[#EEF1F6] bg-gradient-to-b from-[#FBFCFF] to-white px-5 pb-8 pt-[34px] text-center"
+          data-testid="profile-empty"
+        >
+          <span class="mb-3.5 flex h-14 w-14 items-center justify-center rounded-full bg-primary-soft text-primary ring-1 ring-inset ring-primary/10">
+            <svg class="h-[26px] w-[26px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 12h3.75M9 15h3.75M9 18h3.75m3-6v7.5M7.5 3h9a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-9a2.25 2.25 0 0 1-2.25-2.25V5.25A2.25 2.25 0 0 1 7.5 3Z" />
+            </svg>
+          </span>
+          <h3 class="text-[15px] font-semibold text-text-title" data-testid="profile-empty-title">{{ emptyTabMessage }}</h3>
+          <p class="mt-1.5 max-w-[320px] text-[12.5px] text-text-placeholder">当前筛选下还没有内容，可以切换其他状态查看，或发布一个新任务。</p>
+          <div class="mt-4 flex items-center gap-2">
+            <button
+              v-if="activeFilter !== 'all'"
+              type="button"
+              class="inline-flex h-[34px] items-center justify-center whitespace-nowrap rounded-lg border border-border bg-card px-3 text-[13px] font-medium text-text-title transition-colors hover:border-border-strong hover:bg-muted"
+              data-testid="profile-empty-reset"
+              @click="activeFilter = 'all'"
+            >
+              查看全部
+            </button>
+            <NuxtLink
+              v-if="isMyProfile && activeTab === 'PUBLISHED'"
+              to="/tasks/create"
+              class="inline-flex h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3 text-[13px] font-semibold text-white transition-colors hover:bg-primary-hover"
+              data-testid="profile-empty-create"
+            >
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4.5v15m7.5-7.5h-15" />
+              </svg>
+              创建任务
+            </NuxtLink>
+          </div>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -299,18 +770,18 @@
 import { ref, computed, onMounted, onActivated } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '~/stores/user'
+import { useCommunityStore } from '~/stores/community'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
 import {
-  getMemberById,
   getCommunities,
   getMyTasks,
   getMyPaymentsPending,
   getMyParticipatedEvents,
   getMyPublishedEvents,
-  getWalletAddressByMemberId,
   getMyPointsSummary,
   getApiBaseUrl,
-  getTaskTransactions,
+  getTasksTransactions,
+  DEFAULT_COMMUNITY_UUID,
   type Task,
   type MyPaymentsPendingResponse,
   type EventParticipationItem,
@@ -320,7 +791,6 @@ import {
 import { getTaskRewardSymbol, weiToToken } from '~/utils/display'
 import {
   getTaskStatusText,
-  getTaskStatusBadgeClass,
   getEventPaymentStatusLabel,
 } from '~/utils/taskStatus'
 import {
@@ -329,6 +799,8 @@ import {
   buildPendingPaymentFeed,
   filterPublishedTasks,
   filterAcceptedTasks,
+  type StandardFeedItem,
+  type PendingFeedItem,
 } from '~/utils/participationFeed'
 
 definePageMeta({
@@ -337,8 +809,13 @@ definePageMeta({
 
 const route = useRoute()
 const router = useRouter()
-const memberId = route.params.id as string  // UUID是字符串，不需要parseInt
+const memberId = route.params.id as string
 
+const userStore = useUserStore()
+const communityStore = useCommunityStore()
+const toast = useToast()
+
+// 商城付款提示（从预订跳转而来，默认在买家本人主页展示付款金额与备注）
 const marketPayHint = computed(() => {
   const amount = route.query.marketAmount as string | undefined
   const remark = route.query.marketRemark as string | undefined
@@ -359,13 +836,24 @@ async function copyMarketPaySummary() {
     toast.add({ title: '请手动复制：' + text, color: 'red' })
   }
 }
+
 const activeTab = ref('ACCEPTED')
-const isFlipped = ref(false)
-const userStore = useUserStore()
-const toast = useToast()
 
 // 钱包相关状态
 const walletAddress = ref('')
+
+// 资料扩展字段（handle / 加入时间 / Semi ID）
+type ProfileUserDetail = {
+  id?: string
+  name?: string | null
+  bio?: string | null
+  avatar?: string | null
+  handle?: string | null
+  created_at?: string | null
+  semi_id?: string | null
+  evm_chain_address?: string | null
+}
+const profileDetail = ref<ProfileUserDetail | null>(null)
 
 // 自己的积分汇总（仅 isMyProfile 加载）
 const offchainPoints = ref<PointsSummaryOffchain[]>([])
@@ -385,23 +873,14 @@ const truncatedAddress = computed(() => {
   return `${walletAddress.value.slice(0, 6)}...${walletAddress.value.slice(-4)}`
 })
 
-// 二维码URL
-const qrCodeUrl = computed(() => {
-  if (!walletAddress.value) return ''
-  return `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${walletAddress.value}`
+const explorerUrl = computed(() => {
+  if (!walletAddress.value) return 'https://optimistic.etherscan.io'
+  return `https://optimistic.etherscan.io/address/${walletAddress.value}`
 })
 
 // 判断是否是当前用户自己的页面
 const isMyProfile = computed(() => {
   return userStore.user?.id === memberId
-})
-
-const canFlip = computed(() => isMyProfile.value || !!walletAddress.value)
-
-const flipHintText = computed(() => {
-  if (isMyProfile.value) return '点击查看积分'
-  if (walletAddress.value) return '点击卡片查看数字身份'
-  return ''
 })
 
 const showNt = computed(() => {
@@ -452,10 +931,15 @@ const currentFilterTabs = computed(() => {
   return activeTab.value === 'PUBLISHED' ? publishedFilterTabs : claimedFilterTabs
 })
 
+const isLoadingCurrentTab = computed(() => {
+  if (activeTab.value === 'PAYMENT') return loadingPending.value
+  // 已有任务时不必等待非关键的活动列表，先把任务 feed 渲染出来
+  return loadingTasks.value || (loadingEvents.value && allTasks.value.length === 0)
+})
+
 // Mock Data
 const member = ref<any>(null)
-const history = ref<any[]>([])
-const communities = ref<any[]>([])
+const fetchedCommunities = ref<any[]>([])
 const allTasks = ref<Task[]>([])
 const tasksLoadError = ref<string | null>(null)
 const loadingTasks = ref(false)
@@ -472,16 +956,10 @@ const navigateTo = (path: string) => {
   router.push(path)
 }
 
-// 翻转卡片切换（别人无地址时不可翻）
-const toggleFlip = () => {
-  if (!canFlip.value && !isFlipped.value) return
-  isFlipped.value = !isFlipped.value
-}
-
 // 复制地址
 const copyAddress = async () => {
   const text = walletAddress.value
-  
+
   if (navigator.clipboard && window.isSecureContext) {
     try {
       await navigator.clipboard.writeText(text)
@@ -491,7 +969,7 @@ const copyAddress = async () => {
       console.error('Clipboard API 失败:', err)
     }
   }
-  
+
   try {
     const textArea = document.createElement('textarea')
     textArea.value = text
@@ -501,10 +979,10 @@ const copyAddress = async () => {
     document.body.appendChild(textArea)
     textArea.focus()
     textArea.select()
-    
+
     const successful = document.execCommand('copy')
     document.body.removeChild(textArea)
-    
+
     if (successful) {
       toast.add({ title: '地址已复制到剪贴板', color: 'green' })
     } else {
@@ -519,6 +997,80 @@ const copyAddress = async () => {
 const formatPoints = (points: number): string => {
   return points.toLocaleString('zh-CN')
 }
+
+const formatCount = (count: number): string => {
+  return count.toLocaleString('zh-CN')
+}
+
+// 头像二维码（本地生成确定性占位图案，避免依赖外部服务）
+type QrRect = { x: number; y: number; w: number; h: number; fill: string }
+const qrRects = computed<QrRect[]>(() => {
+  const seedSource = walletAddress.value || 'semi'
+  let seed = 2166136261
+  for (let i = 0; i < seedSource.length; i++) {
+    seed ^= seedSource.charCodeAt(i)
+    seed = Math.imul(seed, 16777619) >>> 0
+  }
+  const size = 21
+  const dark = '#1A1D2E'
+  const light = '#FFFFFF'
+  const rects: QrRect[] = []
+  const push = (x: number, y: number, w: number, h: number, fill: string) => {
+    rects.push({ x, y, w, h, fill })
+  }
+  const finder = (ox: number, oy: number) => {
+    push(ox, oy, 7, 7, dark)
+    push(ox + 1, oy + 1, 5, 5, light)
+    push(ox + 2, oy + 2, 3, 3, dark)
+  }
+  finder(0, 0)
+  finder(size - 7, 0)
+  finder(0, size - 7)
+  let r = seed || 0x9c2e7a3f
+  const rnd = () => {
+    r = (Math.imul(r, 1664525) + 1013904223) >>> 0
+    return r / 4294967296
+  }
+  const inFinder = (x: number, y: number) =>
+    (x < 7 && y < 7) || (x >= size - 7 && y < 7) || (x < 7 && y >= size - 7)
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      if (inFinder(x, y)) continue
+      if (x >= 8 && x <= 12 && y >= 8 && y <= 12) continue
+      if (rnd() > 0.52) push(x, y, 1, 1, dark)
+    }
+  }
+  return rects
+})
+
+const memberShortId = computed(() => String(memberId || '').slice(0, 8))
+
+const profileHandle = computed(() => profileDetail.value?.handle || '')
+
+const semiId = computed(() => profileDetail.value?.semi_id || '')
+
+const joinedText = computed(() => {
+  const raw = profileDetail.value?.created_at
+  if (!raw) return ''
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return ''
+  return `${d.getFullYear()}年${d.getMonth() + 1}月`
+})
+
+const currentCommunityName = computed(() => {
+  if (communityStore.currentCommunity?.name) return communityStore.currentCommunity.name
+  const fallback = fetchedCommunities.value.find((c) => String(c.id) === DEFAULT_COMMUNITY_UUID)
+    || fetchedCommunities.value[0]
+  return fallback?.name || '社区'
+})
+
+const walletFootText = computed(() => {
+  if (walletAddress.value) {
+    const since = joinedText.value ? `关联于 ${joinedText.value}` : '已关联'
+    return `${since} · Semi`
+  }
+  return '尚未关联 Semi'
+})
 
 const loadMyPointsSummary = async () => {
   if (!isMyProfile.value) {
@@ -538,24 +1090,18 @@ const loadMyPointsSummary = async () => {
   }
 }
 
-// 发布的任务（我是创建者）
-const filteredPublishedTasks = computed(() => {
-  const userId = userStore.user?.id
-  if (!userId) return []
-  const mine = allTasks.value.filter((t) => t.creatorId === userId)
-  const chainMap: Record<string, boolean> = {}
-  for (const [id, txs] of Object.entries(taskChainMap.value)) {
-    chainMap[id] = !!(txs as unknown[])?.length
-  }
-  return filterPublishedTasks(mine, activeFilter.value, chainMap)
+const uid = computed(() => userStore.user?.id || '')
+
+const acceptedTasksTotal = computed(() => {
+  const id = uid.value
+  if (!id) return []
+  return allTasks.value.filter((t) => t.claimerId === id)
 })
 
-// 领取的任务（我是领取者）
-const filteredAcceptedTasks = computed(() => {
-  const userId = userStore.user?.id
-  if (!userId) return []
-  const mine = allTasks.value.filter((t) => t.claimerId === userId)
-  return filterAcceptedTasks(mine, activeFilter.value)
+const publishedTasksTotal = computed(() => {
+  const id = uid.value
+  if (!id) return []
+  return allTasks.value.filter((t) => t.creatorId === id)
 })
 
 const hasChainTxMap = computed(() => {
@@ -566,13 +1112,23 @@ const hasChainTxMap = computed(() => {
   return map
 })
 
+// 发布的任务（我是创建者）
+const filteredPublishedTasks = computed(() =>
+  filterPublishedTasks(publishedTasksTotal.value, activeFilter.value, hasChainTxMap.value)
+)
+
+// 领取的任务（我是领取者）
+const filteredAcceptedTasks = computed(() =>
+  filterAcceptedTasks(acceptedTasksTotal.value, activeFilter.value)
+)
+
 const acceptedFeed = computed(() =>
   buildAcceptedFeed(
     filteredAcceptedTasks.value,
     participatedEvents.value,
     activeFilter.value,
     getTaskStatusText,
-    getTaskStatusBadgeClass,
+    () => '',
     formatTaskDate
   )
 )
@@ -584,7 +1140,7 @@ const publishedFeed = computed(() =>
     activeFilter.value,
     hasChainTxMap.value,
     getTaskStatusText,
-    getTaskStatusBadgeClass,
+    () => '',
     formatTaskDate
   )
 )
@@ -605,6 +1161,117 @@ const pendingFeed = computed(() => {
 
 const pendingPaymentCount = computed(() => pendingFeed.value.length)
 
+const acceptedCount = computed(() => acceptedTasksTotal.value.length + participatedEvents.value.length)
+const publishedCount = computed(() => publishedTasksTotal.value.length + publishedEvents.value.length)
+
+function tabCount(tabId: string): number {
+  if (tabId === 'ACCEPTED') return acceptedCount.value
+  if (tabId === 'PUBLISHED') return publishedCount.value
+  if (tabId === 'PAYMENT') return pendingPaymentCount.value
+  return 0
+}
+
+const resultCount = computed(() => {
+  if (activeTab.value === 'PAYMENT') return pendingFeed.value.length
+  return currentFeed.value.length
+})
+
+const availablePoints = computed(() => {
+  const communitySum = offchainPoints.value.reduce((sum, row) => sum + (Number(row.balance) || 0), 0)
+  const nt = Number(ntBalance.value || 0)
+  return communitySum + (Number.isFinite(nt) && nt > 0 ? nt : 0)
+})
+
+const profileStats = computed(() => {
+  const list = [
+    { key: 'accepted', label: '参与任务', value: formatCount(acceptedTasksTotal.value.length + participatedEvents.value.length), accent: false },
+    { key: 'published', label: '发布任务', value: formatCount(publishedTasksTotal.value.length + publishedEvents.value.length), accent: false },
+    { key: 'completed', label: '已完成', value: formatCount(acceptedTasksTotal.value.filter((t) => t.status === 'completed').length), accent: false },
+  ]
+  if (isMyProfile.value) {
+    list.push({ key: 'points', label: '可用积分', value: formatPoints(availablePoints.value), accent: true })
+  }
+  return list
+})
+
+const communityNameById = computed(() => {
+  const map: Record<string, string> = {}
+  for (const c of fetchedCommunities.value) {
+    map[String(c.id)] = c.name
+  }
+  return map
+})
+
+function feedSourceLabel(item: StandardFeedItem): string {
+  if (item.kind === 'task') {
+    const cid = item.task?.communityId
+    return (cid && communityNameById.value[String(cid)]) || '社区'
+  }
+  const cid = (item.event as any)?.communityId
+  return (cid && communityNameById.value[String(cid)]) || '社区'
+}
+
+function pendingSourceLabel(item: PendingFeedItem): string {
+  const cid = (item as any).communityId
+  return (cid && communityNameById.value[String(cid)]) || '社区'
+}
+
+type BadgeTone = 'success' | 'primary' | 'neutral' | 'warning' | 'danger' | 'violet'
+
+function badgeClass(tone: BadgeTone): string {
+  const map: Record<BadgeTone, string> = {
+    success: 'bg-success-soft text-success',
+    primary: 'bg-primary-soft text-primary',
+    neutral: 'bg-[#EEF1F6] text-text-body',
+    warning: 'bg-warning-soft text-warning',
+    danger: 'bg-destructive-soft text-destructive',
+    violet: 'bg-[#F1EEFF] text-[#5B3FC4]'
+  }
+  return map[tone]
+}
+
+function statusTone(statusText: string): BadgeTone {
+  if (statusText === '已完成' || statusText === '已转账') return 'success'
+  if (statusText === '已终止' || statusText === '已驳回' || statusText === '已截止') return 'danger'
+  if (statusText === '审核中' || statusText === '已提交') return 'violet'
+  if (statusText === '待提交' || statusText === '已领取' || statusText === '进行中') return 'primary'
+  if (statusText === '未领取' || statusText === '未领完') return 'warning'
+  return 'neutral'
+}
+
+function settlementBadge(item: StandardFeedItem): { text: string; tone: BadgeTone } | null {
+  if (item.kind !== 'task' || !item.task) return null
+  if (item.task.status !== 'completed' || activeTab.value !== 'PUBLISHED') return null
+  const txs = taskChainMap.value[item.task.id]
+  if (txs && txs.length > 0) {
+    const token = weiToToken(txs[0]?.actual_amount || txs[0]?.amount) || item.task.reward
+    return { text: `已转账 ${token} 积分`, tone: 'success' }
+  }
+  if (item.task.transferredAt) {
+    return { text: `已标记转账 ${item.task.reward} 积分`, tone: 'warning' }
+  }
+  return { text: `待转账 ${item.task.reward} 积分`, tone: 'warning' }
+}
+
+function settlementText(item: StandardFeedItem): string {
+  return settlementBadge(item)?.text || ''
+}
+
+function settlementTone(item: StandardFeedItem): BadgeTone {
+  return settlementBadge(item)?.tone || 'neutral'
+}
+
+function isRejectedItem(item: StandardFeedItem): boolean {
+  if (item.kind !== 'task' || !item.task) return false
+  return item.statusText === '已驳回' || item.statusText === '已终止' || item.task.status === 'rejected'
+}
+
+function canSubmitTask(item: StandardFeedItem): boolean {
+  if (activeTab.value !== 'ACCEPTED') return false
+  if (item.kind !== 'task' || !item.task) return false
+  return item.statusText === '待提交' || item.statusText === '已领取'
+}
+
 const emptyTabMessage = computed(() => {
   if (activeTab.value === 'PAYMENT') return '暂无待付款项'
   if (activeTab.value === 'PUBLISHED') {
@@ -614,6 +1281,11 @@ const emptyTabMessage = computed(() => {
   if (activeFilter.value !== 'all') return '暂无符合条件的任务'
   return '还没有参与任何内容'
 })
+
+function selectTab(tabId: string) {
+  activeTab.value = tabId
+  activeFilter.value = 'all'
+}
 
 async function loadParticipatedEvents() {
   if (!isMyProfile.value) {
@@ -683,30 +1355,47 @@ const loadClaimedTasks = async () => {
   tasksLoadError.value = null
   try {
     const baseUrl = getApiBaseUrl()
-    const tasks = await getMyTasks(baseUrl)
+    // 任务列表与社区列表互不依赖，并行加载
+    const [tasks, allCommunities] = await Promise.all([
+      getMyTasks(baseUrl),
+      getCommunities(),
+    ])
     allTasks.value = tasks
+    fetchedCommunities.value = allCommunities || []
 
-    // 为每个任务获取对应的积分符号
-    const allCommunities = await getCommunities()
+    // 为每个任务获取对应的积分符号（按社区/创建者去重，避免重复请求）
+    const symbolTargets = new Map<string, Task>()
     for (const task of allTasks.value) {
-      const symbol = await getTaskRewardSymbol(task, allCommunities)
-      taskRewardSymbols.value[task.id] = symbol
+      const key = `${task.communityId || ''}|${task.creatorId || ''}|${(task as any).currency || ''}`
+      if (!symbolTargets.has(key)) symbolTargets.set(key, task)
     }
 
-    // 查询已完成任务的链上交易记录
+    // 积分符号解析与已完成任务的链上交易记录（批量接口）并行加载
     const completedTasks = tasks.filter(t => t.status === 'completed')
-    if (completedTasks.length > 0) {
-      const chainMap: Record<string, any[]> = {}
-      await Promise.all(
-        completedTasks.map(async (t) => {
-          try {
-            const txs = await getTaskTransactions(t.id, baseUrl)
-            if (txs && txs.length > 0) chainMap[t.id] = txs
-          } catch { /* ignore */ }
+    const memberCache = new Map<string, Promise<any>>()
+    // 主页用户资料已由 loadProfileDetail 单独加载，且该接口不含 communities，预置缓存避免重复请求
+    memberCache.set(memberId, Promise.resolve({ communities: [] }))
+    const [resolvedSymbols, chainMap] = await Promise.all([
+      Promise.all(
+        [...symbolTargets.entries()].map(async ([key, task]) => {
+          const symbol = await getTaskRewardSymbol(task, allCommunities, baseUrl, memberCache)
+          return [key, symbol] as const
         })
-      )
-      taskChainMap.value = chainMap
+      ),
+      completedTasks.length > 0
+        ? getTasksTransactions(completedTasks.map(t => t.id), baseUrl).catch(() => ({} as Record<string, any[]>))
+        : Promise.resolve({} as Record<string, any[]>),
+    ])
+
+    const symbolByKey: Record<string, string> = {}
+    for (const [key, symbol] of resolvedSymbols) symbolByKey[key] = symbol
+    const nextSymbols: Record<string, string> = {}
+    for (const task of allTasks.value) {
+      const key = `${task.communityId || ''}|${task.creatorId || ''}|${(task as any).currency || ''}`
+      nextSymbols[task.id] = symbolByKey[key] || '积分'
     }
+    taskRewardSymbols.value = nextSymbols
+    taskChainMap.value = chainMap || {}
   } catch (error: any) {
     console.error('Failed to load tasks:', error)
     allTasks.value = []
@@ -720,7 +1409,7 @@ const loadClaimedTasks = async () => {
 const formatTaskDate = (task: Task): string => {
   let dateStr = ''
   let action = ''
-  
+
   if (task.completedAt) {
     dateStr = task.completedAt
     action = '完成于'
@@ -734,14 +1423,14 @@ const formatTaskDate = (task: Task): string => {
     dateStr = task.createdAt
     action = '创建于'
   }
-  
+
   const date = new Date(dateStr)
   const now = new Date()
   const diff = now.getTime() - date.getTime()
   const days = Math.floor(diff / (1000 * 60 * 60 * 24))
   const hours = Math.floor(diff / (1000 * 60 * 60))
   const minutes = Math.floor(diff / (1000 * 60))
-  
+
   let timeStr = ''
   if (days > 0) {
     timeStr = `${days}天前`
@@ -752,67 +1441,60 @@ const formatTaskDate = (task: Task): string => {
   } else {
     timeStr = '刚刚'
   }
-  
+
   return `${action} ${timeStr}`
 }
 
+async function loadProfileDetail() {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/auth/users/${memberId}`, {
+      headers: { 'Content-Type': 'application/json' }
+    })
+    if (!res.ok) return
+    const data = await res.json()
+    if (data?.result === 'ok' && data.user) {
+      const user = data.user as ProfileUserDetail
+      profileDetail.value = user
+      // 复用同一次用户接口响应构建资料卡与钱包地址，避免重复请求
+      member.value = {
+        id: parseInt(String(user.id || memberId).slice(0, 8), 16) || 0,
+        name: user.name || '未知用户',
+        bio: user.bio || undefined,
+        avatar: user.avatar || undefined,
+        title: undefined,
+        reputation: 0,
+        totalContributions: 0,
+        completedTasks: 0,
+        totalReward: 0,
+        skills: [],
+        communities: [],
+        participationScore: 0,
+        activityScore: 0,
+        avatarSeed: user.id || memberId,
+      }
+      walletAddress.value = user.evm_chain_address || ''
+    }
+  } catch {
+    // 扩展资料加载失败不影响主资料展示
+  }
+}
 
 onMounted(async () => {
-  // 确保用户信息已加载
-  await userStore.getUser()
-  
-  // 从 API 获取成员数据
-  try {
-    member.value = await getMemberById(memberId)
-    
-    // 获取钱包地址
-    try {
-      walletAddress.value = await getWalletAddressByMemberId(memberId)
-    } catch (error) {
-      console.error('Failed to load wallet address:', error)
-    }
+  // 资料卡与任务列表不依赖当前登录用户，先与用户信息并行加载
+  const userPromise = userStore.getUser()
+  const profilePromise = loadProfileDetail()
+  const tasksPromise = loadClaimedTasks()
 
-    // 仅自己加载积分汇总
-    await loadMyPointsSummary()
-    
-    if (member.value) {
-      // 获取成员所属的社群信息
-      const allCommunities = await getCommunities()
-      communities.value = allCommunities
-        .filter(c => member.value.communities.includes(c.id))
-        .map(c => ({
-          id: c.id,
-          name: c.name,
-          points: member.value.reputation, // 使用成员的声誉值作为在该社群的积分
-          pointName: c.pointName // 添加社区积分名称
-        }))
-      
-      // 生成历史记录（基于成员的贡献）
-      history.value = [
-        { 
-          id: 1, 
-          title: `完成了 ${member.value.completedTasks} 个任务`, 
-          date: '最近', 
-          community: communities.value[0]?.name || '社群', 
-          points: member.value.totalReward * 100, 
-          icon: '✅' 
-        },
-        { 
-          id: 2, 
-          title: `贡献了 ${member.value.totalContributions} 次`, 
-          date: '最近', 
-          community: communities.value[0]?.name || '社群', 
-          points: member.value.totalContributions * 10, 
-          icon: '🌟' 
-        },
-      ]
-      
-      // 加载任务、活动与待付款
-      await refreshProfileLists()
-    }
-  } catch (error) {
-    console.error('Failed to load member data:', error)
-  }
+  await userPromise
+
+  // 积分、待付款、活动列表依赖 isMyProfile，用户信息就绪后与前述请求并行
+  await Promise.all([
+    profilePromise,
+    tasksPromise,
+    loadMyPointsSummary(),
+    loadPendingPayments(),
+    loadEventsData(),
+  ])
 })
 
 onActivated(() => {
@@ -823,63 +1505,17 @@ onActivated(() => {
 </script>
 
 <style scoped>
-.scrollbar-hide::-webkit-scrollbar {
-    display: none;
-}
-.scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-}
-
-.image-pixelated {
-  image-rendering: pixelated;
+.line-clamp-1 {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
 }
 
-/* 翻转卡片：翻开后背面相对定位，高度随积分列表自适应拉长 */
-.flip-card-container {
-  width: 100%;
-  perspective: 1000px;
-}
-
-.flip-card-inner {
-  position: relative;
-  width: 100%;
-  min-height: 340px;
-  transform-style: preserve-3d;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.flip-card-container.is-flipped .flip-card-inner {
-  transform: rotateY(180deg);
-}
-
-.flip-card-face {
-  width: 100%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.flip-card-front {
-  position: relative;
-}
-
-.flip-card-back {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  min-height: 100%;
-  transform: rotateY(180deg);
-}
-
-.flip-card-container.is-flipped .flip-card-front {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
-
-.flip-card-container.is-flipped .flip-card-back {
-  position: relative;
-  height: auto;
+.line-clamp-2 {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
 }
 </style>

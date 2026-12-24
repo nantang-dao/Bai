@@ -1,7 +1,7 @@
 <template>
   <button
     :class="[
-      'relative inline-flex items-center justify-center gap-1.5 font-medium transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none rounded-lg active:opacity-90',
+      'relative inline-flex items-center justify-center gap-1.5 font-medium transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg active:opacity-90',
       variantClasses,
       sizeClasses,
       block ? 'w-full' : ''
@@ -41,7 +41,7 @@ defineEmits(['click'])
 
 const variantClasses = computed(() => {
   const variants: Record<string, string> = {
-    primary: 'bg-primary text-white shadow-primary hover:bg-primary-hover',
+    primary: 'bg-primary text-white hover:bg-primary-hover',
     secondary: 'bg-card text-text-title border border-border hover:bg-muted hover:border-border-strong',
     success: 'bg-success text-white hover:opacity-90',
     warning: 'bg-warning text-white hover:opacity-90',

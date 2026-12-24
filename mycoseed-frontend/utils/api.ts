@@ -886,6 +886,19 @@ export const getTaskTransactions = async (taskId: string, baseUrl: string) => {
   return response.json()
 }
 
+// 批量查询多个任务的链上转账记录，返回 taskId -> records[]
+export const getTasksTransactions = async (
+  taskIds: string[],
+  baseUrl: string
+): Promise<Record<string, any[]>> => {
+  if (!taskIds.length) return {}
+  const response = await fetch(
+    `${baseUrl}/api/transactions?task_ids=${encodeURIComponent(taskIds.join(','))}`
+  )
+  if (!response.ok) throw new Error('Failed to fetch transactions')
+  return response.json()
+}
+
 // 查询活动的链上付款记录
 export const getEventTransactions = async (eventId: string, baseUrl: string) => {
   const response = await fetch(`${baseUrl}/api/transactions?event_id=${eventId}`)
@@ -2640,6 +2653,64 @@ export const getCommunityAnnouncements = async (
   return list || []
 }
 
+/** 创建社区公告（仅社区管理员） */
+export const createCommunityAnnouncement = async (
+  communityId: string,
+  payload: { title: string; content?: string; isPinned?: boolean },
+  baseUrl?: string
+): Promise<Announcement> => {
+  const url = baseUrl ?? getApiBaseUrl()
+  const res = await fetch(`${url}/api/communities/${communityId}/announcements`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({
+      title: payload.title,
+      content: payload.content ?? '',
+      is_pinned: !!payload.isPinned,
+    }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || '发布公告失败')
+  return data
+}
+
+/** 更新社区公告（仅社区管理员） */
+export const updateCommunityAnnouncement = async (
+  communityId: string,
+  announcementId: string,
+  payload: { title?: string; content?: string; isPinned?: boolean },
+  baseUrl?: string
+): Promise<Announcement> => {
+  const url = baseUrl ?? getApiBaseUrl()
+  const body: Record<string, any> = {}
+  if (payload.title !== undefined) body.title = payload.title
+  if (payload.content !== undefined) body.content = payload.content
+  if (payload.isPinned !== undefined) body.is_pinned = !!payload.isPinned
+  const res = await fetch(`${url}/api/communities/${communityId}/announcements/${announcementId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify(body),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || '更新公告失败')
+  return data
+}
+
+/** 删除社区公告（仅社区管理员） */
+export const deleteCommunityAnnouncement = async (
+  communityId: string,
+  announcementId: string,
+  baseUrl?: string
+): Promise<void> => {
+  const url = baseUrl ?? getApiBaseUrl()
+  const res = await fetch(`${url}/api/communities/${communityId}/announcements/${announcementId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.message || '删除公告失败')
+}
+
 /** 创建社区（仅系统管理员） */
 export const createCommunity = async (
   payload: {
@@ -2692,7 +2763,15 @@ export const createCommunity = async (
 /** 更新社区（名称、简介、公开性、头像等，需总管理员或系统管理员） */
 export const updateCommunity = async (
   communityId: string,
-  payload: { name?: string; description?: string; markdownIntro?: string; isPublic?: boolean; pointName?: string; avatarUrl?: string },
+  payload: {
+    name?: string
+    description?: string
+    markdownIntro?: string
+    isPublic?: boolean
+    pointName?: string
+    avatarUrl?: string | null
+    backgroundImages?: string[]
+  },
   baseUrl?: string
 ): Promise<Community> => {
   const url = baseUrl ?? getApiBaseUrl()
@@ -2706,6 +2785,10 @@ export const updateCommunity = async (
     throw new Error(err.message || '更新失败')
   }
   const c = await res.json()
+  const bg = c.backgroundImages ?? c.background_images
+  const backgroundImages = Array.isArray(bg)
+    ? bg.filter((u: any) => typeof u === 'string' && u.trim()).slice(0, 3)
+    : []
   return {
     id: c.id,
     name: c.name,
@@ -2716,6 +2799,8 @@ export const updateCommunity = async (
     slug: c.slug,
     isPublic: c.isPublic,
     avatarUrl: c.avatarUrl ?? c.avatar_url ?? null,
+    backgroundImages,
+    myRole: c.myRole,
     createdAt: c.createdAt || '',
   }
 }

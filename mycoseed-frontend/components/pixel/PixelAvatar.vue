@@ -87,7 +87,7 @@ const displayInitial = computed(() => {
 })
 
 const initialBgColor = computed(() => {
-  const colors = ['#4F46E5', '#6366F1', '#0EA5E9', '#047857', '#B45309', '#7C3AED', '#DB2777']
+  const colors = ['#2563EB', '#3B82F6', '#0EA5E9', '#047857', '#B45309', '#7C3AED', '#DB2777']
   let n = 0
   for (let i = 0; i < (props.seed || '').length; i++) n += (props.seed || '').charCodeAt(i)
   return colors[n % colors.length]

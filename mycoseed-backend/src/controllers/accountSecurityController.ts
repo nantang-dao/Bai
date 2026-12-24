@@ -260,28 +260,19 @@ export const linkEmailController = async (req: AuthRequest, res: Response) => {
 export const pointsSummaryController = async (req: AuthRequest, res: Response) => {
   try {
     if (!req.user) return res.status(401).json({ result: 'error', message: 'Unauthorized' })
-
-    const { data: user, error: userError } = await supabase
-      .from('users')
-      .select('id, evm_chain_address, deleted_at, name, handle')
-      .eq('id', req.user.id)
-      .single()
-    if (userError || !user || isSoftDeletedUser(user as any)) {
+    if (isSoftDeletedUser(req.user as any)) {
       return res.status(401).json({ result: 'error', message: 'Unauthorized' })
     }
 
-    let offchain: Awaited<ReturnType<typeof listPositiveOffchainPoints>> = []
-    try {
-      offchain = await listPositiveOffchainPoints(req.user.id)
-    } catch (e) {
-      console.error('[points-summary] offchain', e)
-      offchain = []
-    }
-
-    let nt: string | null = null
-    if (user.evm_chain_address) {
-      nt = await getNtBalanceForAddress(user.evm_chain_address)
-    }
+    // authenticate 已加载完整用户行，这里直接复用，链下积分与 NT 余额并行查询
+    const evmChainAddress = (req.user as any).evm_chain_address as string | null | undefined
+    const [offchain, nt] = await Promise.all([
+      listPositiveOffchainPoints(req.user.id).catch((e) => {
+        console.error('[points-summary] offchain', e)
+        return [] as Awaited<ReturnType<typeof listPositiveOffchainPoints>>
+      }),
+      evmChainAddress ? getNtBalanceForAddress(evmChainAddress) : Promise.resolve(null as string | null),
+    ])
 
     res.json({ result: 'ok', offchain, nt })
   } catch (error: any) {

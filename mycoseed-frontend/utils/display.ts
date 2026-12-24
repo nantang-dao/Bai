@@ -96,7 +96,12 @@ export const getPointAbbr = (pointName: string | undefined): string => {
  * 根据任务获取对应的积分符号
  * 优先用任务所属社区（communityId / taskInfo.communityId），再回退创建者社区
  */
-export const getTaskRewardSymbol = async (task: any, communities?: any[], baseUrl?: string): Promise<string> => {
+export const getTaskRewardSymbol = async (
+  task: any,
+  communities?: any[],
+  baseUrl?: string,
+  memberCache?: Map<string, Promise<any>>
+): Promise<string> => {
   try {
     const { getMemberById, getCommunities, getCommunityById, getApiBaseUrl } = await import('./api')
 
@@ -119,7 +124,12 @@ export const getTaskRewardSymbol = async (task: any, communities?: any[], baseUr
       return task?.currency === 'PTS' ? 'PTS' : '积分'
     }
 
-    const creator = await getMemberById(task.creatorId, baseUrl)
+    let creatorPromise = memberCache?.get(task.creatorId)
+    if (!creatorPromise) {
+      creatorPromise = getMemberById(task.creatorId, baseUrl)
+      memberCache?.set(task.creatorId, creatorPromise)
+    }
+    const creator = await creatorPromise
     if (!creator || !creator.communities || creator.communities.length === 0) {
       return task?.currency === 'PTS' ? 'PTS' : '积分'
     }

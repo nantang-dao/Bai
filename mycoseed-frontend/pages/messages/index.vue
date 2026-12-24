@@ -21,7 +21,7 @@
         <button
           v-if="settings.community_enabled !== false"
           type="button"
-          class="w-full text-left bg-card rounded-2xl shadow-soft border border-border p-4 active:bg-input-bg transition-colors"
+          class="w-full text-left bg-card rounded-2xl border border-border p-4 active:bg-input-bg transition-colors"
           @click="go('community')"
         >
           <div class="flex items-center justify-between">
@@ -39,7 +39,7 @@
         <button
           v-if="settings.task_enabled !== false"
           type="button"
-          class="w-full text-left bg-card rounded-2xl shadow-soft border border-border p-4 active:bg-input-bg transition-colors"
+          class="w-full text-left bg-card rounded-2xl border border-border p-4 active:bg-input-bg transition-colors"
           @click="go('task')"
         >
           <div class="flex items-center justify-between">
@@ -57,7 +57,7 @@
         <button
           v-if="settings.due_enabled !== false"
           type="button"
-          class="w-full text-left bg-card rounded-2xl shadow-soft border border-border p-4 active:bg-input-bg transition-colors"
+          class="w-full text-left bg-card rounded-2xl border border-border p-4 active:bg-input-bg transition-colors"
           @click="go('due')"
         >
           <div class="flex items-center justify-between">

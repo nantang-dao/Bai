@@ -151,7 +151,7 @@
       <h3 class="text-sm font-bold text-text-body mb-2">社区管理</h3>
       <div class="bg-card rounded-2xl shadow-soft overflow-hidden border border-border">
         <NuxtLink
-          :to="`/community/${communityStore.currentCommunityId}/manage`"
+          :to="{ path: `/community/${communityStore.currentCommunityId}/manage`, query: { tab: 'members' } }"
           class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
         >
           <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">👥</span>
@@ -165,7 +165,7 @@
         </NuxtLink>
         <NuxtLink
           v-if="isSuperAdmin"
-          :to="`/community/${communityStore.currentCommunityId}/permissions`"
+          :to="{ path: `/community/${communityStore.currentCommunityId}/manage`, query: { tab: 'permissions' } }"
           class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
         >
           <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">🔐</span>
@@ -179,7 +179,7 @@
         </NuxtLink>
         <NuxtLink
           v-if="isSuperAdmin"
-          :to="`/community/${communityStore.currentCommunityId}/settings`"
+          :to="{ path: `/community/${communityStore.currentCommunityId}/manage`, query: { tab: 'settings' } }"
           class="flex items-center gap-3 px-4 py-4 border-b border-border active:bg-input-bg transition-colors"
         >
           <span class="w-10 h-10 rounded-xl bg-input-bg flex items-center justify-center text-xl">⚙️</span>
@@ -300,7 +300,7 @@
     <!-- 退出登录 -->
     <div class="px-4 mt-8">
       <button
-        class="w-full flex items-center justify-center gap-2 py-4 rounded-2xl bg-destructive text-white font-medium shadow-soft hover:opacity-90 transition-opacity"
+        class="w-full flex items-center justify-center gap-2 py-4 rounded-2xl bg-destructive text-white font-medium hover:opacity-90 transition-opacity"
         @click="showLogoutModal = true"
       >
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -19,7 +19,7 @@
       <UiPageHeader :title="community?.name || '社区首页'" :subtitle="community?.description || ''">
         <template #actions>
           <PixelButton
-            v-if="isCommunityAdmin && community?.id"
+            v-if="(isCommunityAdmin || userStore.isSystemAdmin) && community?.id"
             @click="navigateTo(`/community/${community.id}/manage`)"
           >
             <Icon name="heroicons:cog-6-tooth" class="w-4 h-4" />
@@ -28,43 +28,13 @@
         </template>
       </UiPageHeader>
 
-      <!-- 成员区（置顶） -->
-      <div class="bg-card rounded-xl border border-border shadow-soft p-4" data-testid="community-members-strip">
-        <div class="flex items-center justify-between gap-3 mb-3">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <Icon name="heroicons:users" class="w-4 h-4 text-primary shrink-0" />
-            <span class="text-sm font-semibold text-text-title">成员</span>
-            <span class="text-xs text-text-placeholder tabular-nums">{{ community?.memberCount || members.length }}</span>
-          </div>
-          <span v-if="members.length > 12" class="text-xs text-text-placeholder shrink-0">展示前 12 位</span>
-        </div>
-        <div v-if="members.length" class="flex items-stretch gap-2 overflow-x-auto pb-1 -mx-1 px-1">
-          <button
-            v-for="member in members.slice(0, 12)"
-            :key="member.id"
-            type="button"
-            class="shrink-0 w-16 flex flex-col items-center gap-1.5 p-1.5 rounded-lg hover:bg-muted transition-colors min-w-0"
-            :title="member.name || '未命名'"
-            @click="navigateTo(`/member/${member.id}`)"
-          >
-            <PixelAvatar
-              :src="member.avatar || ''"
-              :seed="member.name || member.id"
-              size="sm"
-              class="!w-10 !h-10"
-            />
-            <span class="text-[11px] text-text-body truncate w-full text-center">{{ member.name || '未命名' }}</span>
-          </button>
-        </div>
-        <p v-else class="text-xs text-text-placeholder">暂无成员</p>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-6 items-start">
-        <!-- 左侧主列：横幅 + 统计 + Tab + 内容 -->
-        <div class="min-w-0 space-y-3">
-      <!-- 精简横幅 -->
+      <!-- 顶部 Hero：左列横幅 + 统计，右列成员 -->
+      <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4 lg:gap-6 items-stretch">
+        <!-- 左列 -->
+        <div class="min-w-0 flex flex-col gap-3">
+      <!-- 社区横幅 -->
       <div
-        class="relative h-[72px] sm:h-20 md:h-24 rounded-2xl overflow-hidden border border-border bg-card"
+        class="relative h-[168px] sm:h-[200px] lg:h-[220px] rounded-2xl overflow-hidden border border-border bg-card shadow-soft"
         data-testid="community-banner"
       >
         <template v-if="bannerImages.length">
@@ -77,24 +47,24 @@
           />
           <div class="absolute inset-0 z-20 bg-gradient-to-t from-black/55 via-black/10 to-transparent" />
         </template>
-        <div v-else class="absolute inset-0 bg-gradient-to-r from-primary to-[#6366F1]" />
+        <div v-else class="absolute inset-0 bg-gradient-to-br from-primary via-primary to-brand-400" />
 
-        <div class="absolute inset-0 z-30 flex items-end justify-between gap-3 p-3 md:p-4">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-10 h-10 rounded-lg overflow-hidden border border-white/40 bg-white/20 shrink-0 flex items-center justify-center">
+        <div class="absolute inset-0 z-30 flex items-end justify-between gap-3 p-4 md:p-5">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 md:w-12 md:h-12 rounded-xl overflow-hidden border border-white/40 bg-white/20 backdrop-blur-sm shrink-0 flex items-center justify-center">
               <img
                 v-if="community?.avatarUrl"
                 :src="community.avatarUrl"
                 :alt="community.name"
                 class="w-full h-full object-cover"
               />
-              <img v-else src="/images/icons/myco-seed-logo.svg" alt="MycoSeed" class="w-6 h-6" />
+              <img v-else src="/images/icons/myco-seed-logo.svg" alt="MycoSeed" class="w-7 h-7" />
             </div>
             <div class="min-w-0">
-              <div class="text-sm md:text-base font-semibold text-white truncate">
+              <div class="text-base md:text-xl font-semibold text-white truncate">
                 {{ community?.name || '正在加载...' }}
               </div>
-              <div class="text-xs text-white/80 truncate">
+              <div class="text-xs md:text-sm text-white/85 truncate mt-0.5">
                 {{ community?.description || '菌丝网络中的一个和平村庄。' }}
               </div>
             </div>
@@ -104,9 +74,10 @@
               v-for="(_, i) in bannerImages"
               :key="i"
               type="button"
-              class="w-1.5 h-1.5 rounded-full transition-colors"
-              :class="currentBannerIndex === i ? 'bg-white' : 'bg-white/40'"
+              class="h-1.5 rounded-full transition-all duration-300"
+              :class="currentBannerIndex === i ? 'w-5 bg-white' : 'w-1.5 bg-white/50 hover:bg-white/80'"
               :aria-label="`切换到第 ${i + 1} 张背景图`"
+              :aria-current="currentBannerIndex === i"
               @click="currentBannerIndex = i"
             />
           </div>
@@ -115,22 +86,22 @@
 
       <!-- 统计条 -->
       <div
-        class="bg-card rounded-xl border border-border shadow-soft grid grid-cols-2 md:grid-cols-4"
+        class="bg-card rounded-xl border border-border shadow-soft grid grid-cols-2 sm:grid-cols-4"
         data-testid="community-stats"
       >
-        <div class="px-4 py-3 border-border [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b md:border-b-0 md:border-r md:last:border-r-0">
+        <div class="px-4 py-3 border-border border-r border-b sm:border-b-0">
           <div class="text-xs text-text-placeholder">成员</div>
           <div class="text-lg font-semibold text-text-title tabular-nums mt-0.5">{{ community?.memberCount ?? 0 }}</div>
         </div>
-        <div class="px-4 py-3 border-border [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b md:border-b-0 md:border-r md:last:border-r-0">
+        <div class="px-4 py-3 border-border border-b sm:border-b-0 sm:border-r">
           <div class="text-xs text-text-placeholder">公告</div>
           <div class="text-lg font-semibold text-text-title tabular-nums mt-0.5">{{ announcements.length }}</div>
         </div>
-        <div class="px-4 py-3 border-border [&:nth-child(odd)]:border-r [&:nth-child(-n+2)]:border-b md:border-b-0 md:border-r md:last:border-r-0">
+        <div class="px-4 py-3 border-border border-r sm:border-b-0">
           <div class="text-xs text-text-placeholder">动态</div>
           <div class="text-lg font-semibold text-text-title tabular-nums mt-0.5" data-testid="community-post-total">{{ postsTotal }}</div>
         </div>
-        <div class="px-4 py-3 [&:nth-child(odd)]:border-r md:border-r-0">
+        <div class="px-4 py-3 border-border sm:border-b-0">
           <div class="text-xs text-text-placeholder">我的{{ community?.pointName || '积分' }}</div>
           <div class="text-lg font-semibold text-primary tabular-nums mt-0.5" data-testid="community-my-points">
             <template v-if="userStore.isAuthenticated">{{ community?.myPoints ?? 0 }}</template>
@@ -138,6 +109,60 @@
           </div>
         </div>
       </div>
+        </div>
+
+        <!-- 右列：成员卡片（与左列总高对齐） -->
+        <aside
+          class="bg-card rounded-xl border border-border shadow-soft p-3 sm:p-4 flex flex-col min-w-0 lg:h-full"
+          data-testid="community-members-strip"
+        >
+          <div class="flex items-center justify-between gap-1.5 sm:gap-3">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-md bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                <Icon name="heroicons:users" class="w-4 h-4" />
+              </span>
+              <span class="text-sm font-semibold text-text-title shrink-0">成员</span>
+              <span class="text-xs text-text-placeholder tabular-nums" data-testid="community-member-count">{{ community?.memberCount || members.length }}</span>
+            </div>
+          </div>
+
+          <div v-if="members.length" class="flex-1 min-h-0 flex flex-col mt-3">
+            <div
+              class="members-scroll flex-1 min-h-0 overflow-y-auto overflow-x-hidden pr-px"
+              data-testid="community-members-list"
+            >
+              <div
+                class="grid grid-cols-4 gap-x-1 gap-y-[5px]"
+                data-testid="members-grid"
+              >
+                <button
+                  v-for="member in members"
+                  :key="member.id"
+                  type="button"
+                  class="flex flex-col items-center gap-1 px-0.5 py-1 rounded-lg hover:bg-muted transition-colors min-w-0"
+                  :title="member.name || '未命名'"
+                  @click="navigateTo(`/member/${member.id}`)"
+                >
+                  <PixelAvatar
+                    :src="member.avatar || ''"
+                    :seed="member.name || member.id"
+                    size="sm"
+                    class="!w-[42px] !h-[42px]"
+                  />
+                  <span class="text-[11px] leading-[14px] text-text-body truncate w-full text-center">{{ member.name || '未命名' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="mt-1 h-3.5 flex items-center justify-center text-[#AEB6C8] shrink-0" aria-hidden="true">
+              <Icon name="heroicons:chevron-down" class="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <p v-else class="text-xs text-text-placeholder mt-3">暂无成员</p>
+        </aside>
+      </div>
+
+      <!-- 社区游戏区（独立于 Tab，位于页面上方） -->
+      <GameZoneCard />
 
       <!-- 文字 Tab -->
       <div class="flex items-center gap-6 border-b border-border" role="tablist">
@@ -159,22 +184,14 @@
         </button>
       </div>
 
-      <!-- 移动端游戏区 -->
-      <GameZoneCard class="lg:hidden" />
-
+      <!-- Tab 内容区 -->
+      <div class="min-w-0">
+        <div class="min-w-0 space-y-3">
       <!-- 简介 Tab -->
       <template v-if="activeTab === 'INTRO'">
         <PixelCard>
           <template #header>
             <span class="flex-1">关于我们</span>
-            <NuxtLink
-              v-if="isCommunityAdmin && community?.id"
-              :to="`/community/${community.id}/edit`"
-              class="w-7 h-7 inline-flex items-center justify-center rounded-lg text-text-body hover:bg-muted hover:text-text-title transition-colors"
-              title="编辑"
-            >
-              <Icon name="heroicons:pencil-square" class="w-4 h-4" />
-            </NuxtLink>
           </template>
           <div class="text-sm text-text-body whitespace-pre-wrap">{{ community?.markdownIntro || '暂无介绍' }}</div>
         </PixelCard>
@@ -183,7 +200,7 @@
             <span class="flex-1">公告</span>
             <NuxtLink
               v-if="isCommunityAdmin && community?.id"
-              :to="`/community/${community.id}/manage`"
+              :to="`/community/${community.id}/manage?tab=announcements`"
               class="text-xs text-primary font-medium hover:underline"
             >
               管理
@@ -222,9 +239,9 @@
             >
               分享新鲜事…
             </button>
-            <PixelButton @click="navigateTo('/post/create')">发动态</PixelButton>
+            <PixelButton class="hidden sm:inline-flex" @click="navigateTo('/post/create')">发动态</PixelButton>
           </div>
-          <div v-else class="bg-card rounded-xl border border-border shadow-soft p-4 flex items-center justify-between gap-3">
+          <div v-else class="bg-card rounded-xl border border-border shadow-soft p-4 flex flex-wrap items-center justify-between gap-3">
             <span class="text-sm text-text-body">登录后可以发布动态</span>
             <PixelButton size="sm" @click="router.push('/auth/login')">登录</PixelButton>
           </div>
@@ -433,60 +450,6 @@
         </div>
       </template>
         </div>
-
-        <!-- 右侧 sticky 信息栏（桌面） -->
-        <aside class="hidden lg:block space-y-4 lg:sticky lg:top-[72px]" data-testid="community-sidebar">
-          <GameZoneCard />
-
-          <template v-if="activeTab === 'COMMUNITY'">
-            <PixelCard v-if="sortedAnnouncements.length">
-              <template #header>
-                <span class="flex-1">公告</span>
-                <NuxtLink
-                  v-if="isCommunityAdmin && community?.id"
-                  :to="`/community/${community.id}/manage`"
-                  class="text-xs text-primary font-medium hover:underline"
-                >
-                  管理
-                </NuxtLink>
-              </template>
-              <ul class="space-y-3">
-                <li v-for="a in sortedAnnouncements.slice(0, 3)" :key="a.id" class="flex items-start gap-2">
-                  <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                  <div class="min-w-0 flex-1">
-                    <div class="text-sm font-medium text-text-title">
-                      {{ a.title }}
-                      <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
-                    </div>
-                    <p v-if="a.content" class="text-xs text-text-body mt-0.5 line-clamp-2">{{ a.content }}</p>
-                  </div>
-                </li>
-              </ul>
-            </PixelCard>
-
-            <PixelCard>
-              <template #header>
-                <span class="flex-1">关于社区</span>
-                <NuxtLink
-                  v-if="isCommunityAdmin && community?.id"
-                  :to="`/community/${community.id}/edit`"
-                  class="text-xs text-primary font-medium hover:underline"
-                >
-                  编辑
-                </NuxtLink>
-              </template>
-              <p class="text-sm text-text-body whitespace-pre-wrap line-clamp-4">{{ community?.markdownIntro || '暂无介绍' }}</p>
-              <NuxtLink
-                v-if="isCommunityAdmin && community?.id"
-                :to="`/community/${community.id}/settings`"
-                class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-text-body hover:text-text-title transition-colors"
-              >
-                <Icon name="heroicons:cog-6-tooth" class="w-4 h-4" />
-                社区设置
-              </NuxtLink>
-            </PixelCard>
-          </template>
-        </aside>
       </div>
     </div>
 
@@ -1199,5 +1162,29 @@ onUnmounted(() => {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+
+/* 成员纵向滚动条：细窄、柔和 */
+.members-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #C9CEDC transparent;
+  overscroll-behavior: contain;
+}
+
+.members-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+
+.members-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.members-scroll::-webkit-scrollbar-thumb {
+  background: #C9CEDC;
+  border-radius: 9999px;
+}
+
+.members-scroll::-webkit-scrollbar-thumb:hover {
+  background: #AEB6C8;
 }
 </style>

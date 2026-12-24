@@ -3,10 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --primary: #4F46E5;
-  --primary-hover: #4338CA;
-  --primary-soft: #EEF0FF;
-  --accent: #4F46E5;
+  color-scheme: light;
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
+  --primary-soft: #EFF6FF;
+  --accent: #2563EB;
   --background: #F4F6FB;
   --foreground: #1A1D2E;
   --card: #FFFFFF;
@@ -26,6 +27,11 @@
   --warning-soft: #FFF4E5;
   --info: #1D4ED8;
   --info-soft: #E8F0FE;
+}
+
+/* 本站仅浅色界面：即使 @nuxt/ui 残留 .dark 类，也不让浏览器把原生控件渲染成深色 */
+html.dark {
+  color-scheme: light !important;
 }
 
 /* 基础样式重置 */
@@ -87,4 +93,11 @@ h1 {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #AEB6C8;
+}
+
+/* 按钮统一扁平样式：全局去除阴影，保留颜色与悬停背景反馈 */
+button,
+.btn,
+.pixel-btn {
+  box-shadow: none !important;
 }

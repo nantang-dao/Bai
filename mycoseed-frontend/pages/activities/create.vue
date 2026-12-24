@@ -166,7 +166,7 @@
     </div>
 
     <!-- 底部固定操作栏 -->
-    <div class="fixed bottom-16 left-0 right-0 p-4 bg-input-bg border-t-2 border-black z-[60] flex gap-3 shadow-[0_-4px_0_rgba(0,0,0,0.05)] md:bottom-0 md:border-t-2" style="padding-bottom: calc(1rem + env(safe-area-inset-bottom));">
+    <div class="fixed bottom-0 left-60 right-0 p-4 bg-input-bg border-t-2 border-border z-[60] flex gap-3 shadow-[0_-4px_0_rgba(0,0,0,0.05)]" style="padding-bottom: calc(1rem + env(safe-area-inset-bottom));">
       <PixelButton 
         @click="navigateTo('/tasks')"
         variant="secondary"
@@ -178,7 +178,7 @@
       <PixelButton 
         @click="publishActivity"
         :disabled="!canPublish || isPublishing"
-        variant="success"
+        variant="primary"
         size="lg"
         class="flex-1 flex items-center justify-center gap-2"
       >

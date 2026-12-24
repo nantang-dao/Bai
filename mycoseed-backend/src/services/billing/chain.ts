@@ -97,14 +97,16 @@ export interface RemarkLog {
   senderRemark: string
   receiverRemark: string
   timestamp: string
+  /** 原始 topics（小写），便于调用方按锚点 topic 反查 */
+  rawTopics: string[]
 }
 
-/** 通用 RemarkSaved 查询（topics 由调用方给定，其余位置为 null 表示通配） */
+/** 通用 RemarkSaved 查询（topics 由调用方给定，其余位置为 null 表示通配；元素可为数组以做 OR 匹配） */
 export async function queryRemarkLogs(
   chainId: number,
   params: {
     address?: string
-    topics: (string | null)[]
+    topics: (string | string[] | null)[]
     fromBlock?: number
     toBlock?: number | 'latest'
   }
@@ -143,6 +145,7 @@ export async function queryRemarkLogs(
       senderRemark,
       receiverRemark,
       timestamp,
+      rawTopics: ((log.topics ?? []) as string[]).map(t => String(t).toLowerCase()),
     }
   })
 }

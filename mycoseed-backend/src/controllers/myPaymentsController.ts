@@ -20,14 +20,16 @@ async function fetchPublisherPendingTasks(userId: string): Promise<PendingPaymen
   if (!tasks?.length) return []
 
   const taskInfoIds = [...new Set(tasks.map((t: any) => t.task_info_id).filter(Boolean))]
-  const { data: infos } = await supabase.from('task_info').select('id, title, community_id').in('id', taskInfoIds)
-  const infoMap = new Map((infos || []).map((i: any) => [i.id, i]))
-
   const taskIds = tasks.map((t: any) => t.id)
-  const { data: txRows } = await supabase
-    .from('transactions')
-    .select('task_id')
-    .in('task_id', taskIds)
+  const [{ data: infos }, { data: txRows }] = await Promise.all([
+    taskInfoIds.length > 0
+      ? supabase.from('task_info').select('id, title, community_id').in('id', taskInfoIds)
+      : Promise.resolve({ data: null as any }),
+    taskIds.length > 0
+      ? supabase.from('transactions').select('task_id').in('task_id', taskIds)
+      : Promise.resolve({ data: null as any }),
+  ])
+  const infoMap = new Map<string, any>(((infos || []) as any[]).map((i: any) => [i.id, i]))
 
   const txTaskIds = new Set((txRows || []).map((r: any) => r.task_id))
 
@@ -73,19 +75,20 @@ async function fetchParticipantPendingEvents(userId: string): Promise<PendingPay
   const occToEvent = new Map(occs.map((o: any) => [o.id, o.event_id]))
   const eventIds = [...new Set(occs.map((o: any) => o.event_id))]
 
-  const { data: events } = await supabase
-    .from('community_events')
-    .select('id, title, community_id')
-    .in('id', eventIds)
+  const [{ data: events }, { data: options }] = await Promise.all([
+    supabase
+      .from('community_events')
+      .select('id, title, community_id')
+      .in('id', eventIds),
+    supabase
+      .from('community_event_options')
+      .select('id, event_id, price')
+      .in('event_id', eventIds),
+  ])
 
   if (!events?.length) return []
 
   const eventMap = new Map(events.map((e: any) => [e.id, e]))
-
-  const { data: options } = await supabase
-    .from('community_event_options')
-    .select('id, event_id, price')
-    .in('event_id', eventIds)
 
   const optionPriceMap = new Map<string, number>()
   for (const opt of options || []) {
