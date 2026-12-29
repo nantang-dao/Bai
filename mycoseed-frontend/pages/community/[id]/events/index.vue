@@ -78,8 +78,11 @@
                   <span class="mx-1">·</span>
                   <span>{{ priceSummary(ev) }}</span>
                   <span class="mx-1">·</span>
-                  <span>已报 {{ ev.participantCount }} 人</span>
+                  <span>
+                    已报 {{ ev.participantUserCount ?? ev.participantCount }} 人<template v-if="ev.maxCapacity"> / {{ ev.maxCapacity }}</template>
+                  </span>
                 </div>
+                <p v-if="ev.locationText" class="text-xs text-text-placeholder mt-1 truncate">地点：{{ ev.locationText }}</p>
               </div>
               <div v-if="isRegisteredForCurrent(ev)" class="shrink-0 self-center flex items-center gap-1 text-green-600 text-sm font-bold">
                 <span>✓</span>

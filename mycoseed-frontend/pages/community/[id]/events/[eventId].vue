@@ -35,6 +35,26 @@
           <p class="text-xs text-text-placeholder">
             类型：{{ kindLabel(detail.event.kind) }}
           </p>
+          <p v-if="detail.event.locationText || hasCoords" class="text-xs text-text-body mt-2">
+            <span class="text-text-placeholder">地点：</span>
+            <span>{{ detail.event.locationText || '已标注坐标' }}</span>
+            <a
+              v-if="hasCoords"
+              :href="mapLink"
+              target="_blank"
+              rel="noopener"
+              class="text-primary underline ml-1"
+            >
+              地图导航
+            </a>
+          </p>
+          <p v-if="capacity != null" class="text-xs mt-1">
+            <span class="text-text-placeholder">名额：</span>
+            <span :class="isFull ? 'text-destructive font-medium' : 'text-text-body'">
+              {{ joinedUserCount }} / {{ capacity }}
+            </span>
+            <span v-if="isFull" class="text-destructive ml-1">已满员</span>
+          </p>
           <p v-if="detail.event.paymentAddress" class="text-xs text-text-body mt-2 break-all">
             <span class="text-text-placeholder">收款地址：</span>
             <span class="font-mono">{{ detail.event.paymentAddress }}</span>
@@ -58,6 +78,7 @@
             {{ addingToCart ? '加入中…' : '加入购物车' }}
           </PixelButton>
         </div>
+        <p v-else-if="isFull" class="text-sm text-destructive">活动报名人数已满</p>
 
         <div v-if="myOccIds.size" class="text-sm text-text-body space-y-1">
           <div class="font-bold">我的报名</div>
@@ -303,8 +324,37 @@ const allEnded = computed(() => {
   return t < Date.now()
 })
 
+const capacity = computed<number | null>(() => {
+  const c = detail.value?.event?.maxCapacity
+  return typeof c === 'number' && c > 0 ? c : null
+})
+
+const joinedUserCount = computed<number>(() => {
+  const n = detail.value?.event?.participantUserCount
+  if (typeof n === 'number') return n
+  const ids = new Set<string>((detail.value?.participations || []).map((p: any) => p.userId))
+  return ids.size
+})
+
+const isFull = computed(() => capacity.value != null && joinedUserCount.value >= capacity.value)
+
+const hasCoords = computed(() => {
+  const lat = detail.value?.event?.locationLat
+  const lng = detail.value?.event?.locationLng
+  return typeof lat === 'number' && typeof lng === 'number'
+})
+
+/** 高德 URI 无需 Key，手机上可直接唤起地图 App */
+const mapLink = computed(() => {
+  const ev = detail.value?.event
+  if (!ev || !hasCoords.value) return ''
+  const name = encodeURIComponent(ev.locationText || ev.title || '活动地点')
+  return `https://uri.amap.com/marker?position=${ev.locationLng},${ev.locationLat}&name=${name}&src=mycoseed&coordinate=gaode&callnative=1`
+})
+
 const canRegister = computed(() => {
   if (!billingEnabled.value) return false
+  if (isFull.value) return false
   if (!detail.value?.registrationOpen || allEnded.value) return false
   const uid = userStore.user?.id
   if (!uid || !registerOccId.value) return false
