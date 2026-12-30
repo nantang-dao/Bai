@@ -44,6 +44,91 @@
       </div>
 
       <div>
+        <label class="text-sm font-bold text-text-body">活动地点</label>
+        <input
+          v-model="locationText"
+          placeholder="如：社区中心三楼 / XX 公园北门（可留空）"
+          class="w-full h-11 px-3 rounded-xl border border-border bg-input-bg mt-1"
+        />
+        <div class="flex items-center justify-between mt-2">
+          <span class="text-xs text-text-placeholder">坐标可选，填了便于地图导航</span>
+          <button type="button" class="text-primary text-xs" @click="toggleCoordPanel">
+            {{ showCoordPanel ? '收起坐标' : '填写坐标' }}
+          </button>
+        </div>
+        <div v-if="showCoordPanel" class="mt-2 space-y-2">
+          <div class="grid grid-cols-2 gap-2">
+            <input
+              v-model="latInput"
+              inputmode="decimal"
+              placeholder="纬度 31.2304"
+              class="h-10 px-2 rounded-xl border border-border bg-input-bg text-sm"
+            />
+            <input
+              v-model="lngInput"
+              inputmode="decimal"
+              placeholder="经度 121.4737"
+              class="h-10 px-2 rounded-xl border border-border bg-input-bg text-sm"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="px-3 py-1.5 rounded-xl text-xs border border-border bg-input-bg" @click="useMyLocation">
+              使用当前位置
+            </button>
+            <button type="button" class="px-3 py-1.5 rounded-xl text-xs border border-border bg-input-bg" @click="toggleMapPreview">
+              {{ showMap ? '收起地图' : '地图预览' }}
+            </button>
+            <button type="button" class="px-3 py-1.5 rounded-xl text-xs border border-border bg-input-bg" @click="clearCoords">
+              清除坐标
+            </button>
+          </div>
+          <p v-if="locHint" class="text-xs text-text-placeholder">{{ locHint }}</p>
+          <iframe
+            v-if="showMap && mapEmbedUrl"
+            :src="mapEmbedUrl"
+            class="w-full h-48 rounded-xl border border-border"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+          ></iframe>
+        </div>
+      </div>
+
+      <div>
+        <label class="text-sm font-bold text-text-body">报名人数上限</label>
+        <div class="flex gap-2 mt-1">
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-sm border-2"
+            :class="capacityMode === 'unlimited' ? 'border-primary bg-primary/10' : 'border-border'"
+            @click="capacityMode = 'unlimited'"
+          >
+            不限
+          </button>
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-sm border-2"
+            :class="capacityMode === 'limited' ? 'border-primary bg-primary/10' : 'border-border'"
+            @click="capacityMode = 'limited'"
+          >
+            限制人数
+          </button>
+        </div>
+        <div v-if="capacityMode === 'limited'" class="mt-2">
+          <input
+            v-model.number="capacityInput"
+            type="number"
+            min="1"
+            step="1"
+            placeholder="如 30"
+            class="w-full h-11 px-3 rounded-xl border border-border bg-input-bg"
+          />
+          <p v-if="capacityHint" class="text-xs mt-1" :class="capacityTooLarge ? 'text-destructive' : 'text-amber-600'">
+            {{ capacityHint }}
+          </p>
+        </div>
+      </div>
+
+      <div>
         <label class="text-sm font-bold text-text-body">日历标签（单选）</label>
         <select v-model="tagId" class="w-full h-11 px-3 rounded-xl border border-border bg-input-bg mt-1">
           <option value="">不选</option>
@@ -240,6 +325,95 @@ const tags = ref<CalendarTag[]>([])
 const saving = ref(false)
 const err = ref('')
 
+// 活动地点：文字地址 + 可选坐标（手输 / 浏览器定位 / OpenStreetMap 预览，均无需地图 Key）
+const locationText = ref('')
+const latInput = ref('')
+const lngInput = ref('')
+const showCoordPanel = ref(false)
+const showMap = ref(false)
+const locHint = ref('')
+
+function parseCoord(raw: string, limit: number): number | null {
+  const s = String(raw ?? '').trim()
+  if (!s) return null
+  const n = Number(s)
+  if (!Number.isFinite(n) || Math.abs(n) > limit) return null
+  return n
+}
+
+const parsedLat = computed(() => parseCoord(latInput.value, 90))
+const parsedLng = computed(() => parseCoord(lngInput.value, 180))
+
+const mapEmbedUrl = computed(() => {
+  const lat = parsedLat.value
+  const lng = parsedLng.value
+  if (lat == null || lng == null) return ''
+  const d = 0.008
+  const bbox = [lng - d, lat - d, lng + d, lat + d].map((x) => x.toFixed(6)).join('%2C')
+  return `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${lat.toFixed(6)}%2C${lng.toFixed(6)}`
+})
+
+function toggleCoordPanel() {
+  showCoordPanel.value = !showCoordPanel.value
+  if (!showCoordPanel.value) showMap.value = false
+}
+
+function useMyLocation() {
+  locHint.value = ''
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    locHint.value = '当前浏览器不支持定位，请手动填写坐标'
+    return
+  }
+  locHint.value = '定位中…'
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      latInput.value = pos.coords.latitude.toFixed(6)
+      lngInput.value = pos.coords.longitude.toFixed(6)
+      showMap.value = true
+      locHint.value = '已填入当前位置，可通过地图预览确认'
+    },
+    () => {
+      locHint.value = '无法获取当前位置（需 HTTPS 或已授权），请手动填写坐标'
+    },
+    { enableHighAccuracy: true, timeout: 8000 }
+  )
+}
+
+function toggleMapPreview() {
+  if (parsedLat.value == null || parsedLng.value == null) {
+    locHint.value = '请先填写有效的经纬度'
+    return
+  }
+  showMap.value = !showMap.value
+  locHint.value = ''
+}
+
+function clearCoords() {
+  latInput.value = ''
+  lngInput.value = ''
+  showMap.value = false
+  locHint.value = ''
+}
+
+// 报名人数上限
+const capacityMode = ref<'unlimited' | 'limited'>('unlimited')
+const capacityInput = ref<number | null>(null)
+
+const capacityTooLarge = computed(() => {
+  const n = Number(capacityInput.value)
+  return Number.isFinite(n) && n > 100000
+})
+
+const capacityHint = computed(() => {
+  if (capacityInput.value == null || String(capacityInput.value) === '') return ''
+  const n = Number(capacityInput.value)
+  if (!Number.isFinite(n) || n <= 0) return '请填写大于 0 的正整数'
+  if (!Number.isInteger(n)) return '人数上限需为整数'
+  if (n > 100000) return '人数上限过大，最多 100000'
+  if (n > 500) return `当前设定 ${n} 人，已超过常见的 500 人规模，请确认是否合理`
+  return ''
+})
+
 function parseTimeMinutes(t: string) {
   const [h, m] = t.split(':').map(Number)
   return (h || 0) * 60 + (m || 0)
@@ -282,6 +456,19 @@ function applyDeleteDraft(raw: Record<string, unknown>) {
   tagId.value = typeof raw.tagId === 'string' ? raw.tagId : ''
   noteEnabled.value = !!raw.noteEnabled
   if (typeof raw.paymentAddress === 'string') paymentAddress.value = raw.paymentAddress
+
+  locationText.value = typeof raw.locationText === 'string' ? raw.locationText : ''
+  if (typeof raw.locationLat === 'number') latInput.value = String(raw.locationLat)
+  if (typeof raw.locationLng === 'number') lngInput.value = String(raw.locationLng)
+  if (latInput.value || lngInput.value) showCoordPanel.value = true
+  const cap = raw.maxCapacity
+  if (typeof cap === 'number' && cap > 0) {
+    capacityMode.value = 'limited'
+    capacityInput.value = cap
+  } else {
+    capacityMode.value = 'unlimited'
+    capacityInput.value = null
+  }
 
   if (typeof raw.registrationStart === 'string')
     registrationStart.value = isoToDatetimeLocal(raw.registrationStart)
@@ -476,6 +663,26 @@ async function submit() {
     return
   }
 
+  const hasAnyCoord = !!latInput.value.trim() || !!lngInput.value.trim()
+  if (hasAnyCoord && (parsedLat.value == null || parsedLng.value == null)) {
+    err.value = '经纬度需同时填写，纬度 -90~90、经度 -180~180'
+    return
+  }
+
+  let maxCapacity: number | null = null
+  if (capacityMode.value === 'limited') {
+    const n = Number(capacityInput.value)
+    if (!Number.isInteger(n) || n <= 0) {
+      err.value = '人数上限需为正整数'
+      return
+    }
+    if (n > 100000) {
+      err.value = '人数上限过大（最多 100000）'
+      return
+    }
+    maxCapacity = n
+  }
+
   saving.value = true
   try {
     await api.createCommunityEvent(communityId.value, {
@@ -485,6 +692,10 @@ async function submit() {
       tagId: tagId.value || null,
       noteEnabled: noteEnabled.value,
       paymentAddress: paymentAddress.value.trim(),
+      locationText: locationText.value.trim(),
+      locationLat: parsedLat.value,
+      locationLng: parsedLng.value,
+      maxCapacity,
       registrationStart: kind.value === 'pack'
         ? (occurrences[0]?.registrationStart || new Date().toISOString())
         : new Date(registrationStart.value).toISOString(),

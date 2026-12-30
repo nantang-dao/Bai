@@ -43,6 +43,19 @@ async function participationCountForEvent(eventId: string): Promise<number> {
     return count ?? 0
 }
 
+/** 活动已报名的去重人数（同一个成员报名多期只算一次，用于人数上限） */
+async function distinctParticipantUserIds(eventId: string): Promise<string[]> {
+    const { data: occ } = await supabase.from('community_event_occurrences').select('id').eq('event_id', eventId)
+    const ids = (occ || []).map((o) => o.id)
+    if (!ids.length) return []
+    const { data: rows } = await supabase
+        .from('community_event_participations')
+        .select('user_id')
+        .in('occurrence_id', ids)
+        .eq('status', 'registered')
+    return [...new Set((rows || []).map((r: any) => r.user_id as string))]
+}
+
 function mapUser(u: any) {
     if (!u) return null
     return { id: u.id, name: u.name, avatar: u.avatar || u.image_url || null }
@@ -328,6 +341,7 @@ export const listEventsCalendar = async (req: AuthRequest, res: Response) => {
 async function formatEventListItem(bundle: NonNullable<Awaited<ReturnType<typeof loadEventBundle>>>, userId?: string) {
     const { ev, options, occurrences } = bundle
     const pCount = await participationCountForEvent(ev.id)
+    const pUsers = await distinctParticipantUserIds(ev.id)
     const tag = ev.tag ? { id: ev.tag.id, name: ev.tag.name, colorHex: ev.tag.color_hex } : null
     let myOccIds: string[] = []
     if (userId) {
@@ -355,6 +369,10 @@ async function formatEventListItem(bundle: NonNullable<Awaited<ReturnType<typeof
         registrationStart: ev.registration_start,
         registrationEnd: ev.registration_end,
         paymentAddress: String((ev as any).payment_address ?? '').trim(),
+        locationText: String((ev as any).location_text ?? ''),
+        locationLat: (ev as any).location_lat != null ? Number((ev as any).location_lat) : null,
+        locationLng: (ev as any).location_lng != null ? Number((ev as any).location_lng) : null,
+        maxCapacity: (ev as any).max_capacity != null ? Number((ev as any).max_capacity) : null,
         tag,
         packFrequency: ev.pack_frequency,
         packRangeStart: ev.pack_range_start,
@@ -373,6 +391,7 @@ async function formatEventListItem(bundle: NonNullable<Awaited<ReturnType<typeof
             registrationEnd: o.registration_end || null,
         })),
         participantCount: pCount,
+        participantUserCount: pUsers.length,
         myOccIds,
     }
 }
@@ -515,6 +534,10 @@ export const createEvent = async (req: AuthRequest, res: Response) => {
             packRangeEnd,
             packCustomWeekdays,
             paymentAddress,
+            locationText,
+            locationLat,
+            locationLng,
+            maxCapacity,
         } = body
 
         if (!title?.trim()) return res.status(400).json({ result: 'error', message: '标题必填' })
@@ -538,6 +561,29 @@ export const createEvent = async (req: AuthRequest, res: Response) => {
         if (role !== 'super_admin' && role !== 'sub_admin')
             return res.status(403).json({ result: 'error', message: '需要管理员权限' })
 
+        // 活动地点：文字地址可选；坐标需成对且范围合法
+        const locText = locationText != null ? String(locationText).trim().slice(0, 300) : ''
+        const lat = locationLat != null && locationLat !== '' ? Number(locationLat) : null
+        const lng = locationLng != null && locationLng !== '' ? Number(locationLng) : null
+        const hasLat = lat != null && !Number.isNaN(lat)
+        const hasLng = lng != null && !Number.isNaN(lng)
+        if (hasLat !== hasLng) return res.status(400).json({ result: 'error', message: '经纬度需同时填写' })
+        if (hasLat && ((lat as number) < -90 || (lat as number) > 90))
+            return res.status(400).json({ result: 'error', message: '纬度需在 -90 ~ 90 之间' })
+        if (hasLng && ((lng as number) < -180 || (lng as number) > 180))
+            return res.status(400).json({ result: 'error', message: '经度需在 -180 ~ 180 之间' })
+
+        // 人数上限：不填即不限；填写时必须为正整数
+        let capacity: number | null = null
+        if (maxCapacity != null && maxCapacity !== '') {
+            const n = Number(maxCapacity)
+            if (!Number.isInteger(n) || n <= 0)
+                return res.status(400).json({ result: 'error', message: '人数上限需为正整数' })
+            if (n > 100000)
+                return res.status(400).json({ result: 'error', message: '人数上限过大（最多 100000）' })
+            capacity = n
+        }
+
         const { data: inserted, error: e1 } = await supabase
             .from('community_events')
             .insert({
@@ -551,6 +597,10 @@ export const createEvent = async (req: AuthRequest, res: Response) => {
                 registration_start: registrationStart,
                 registration_end: registrationEnd,
                 payment_address: payAddr || '',
+                location_text: locText,
+                location_lat: hasLat ? lat : null,
+                location_lng: hasLng ? lng : null,
+                max_capacity: capacity,
                 pack_frequency: kind === 'pack' ? packFrequency || null : null,
                 pack_range_start: kind === 'pack' ? packRangeStart || null : null,
                 pack_range_end: kind === 'pack' ? packRangeEnd || null : null,
@@ -634,6 +684,10 @@ function buildEventDeleteDraft(bundle: NonNullable<Awaited<ReturnType<typeof loa
         registrationStart: ev.registration_start as string,
         registrationEnd: ev.registration_end as string,
         paymentAddress: String((ev as any).payment_address ?? '').trim(),
+        locationText: String((ev as any).location_text ?? ''),
+        locationLat: (ev as any).location_lat != null ? Number((ev as any).location_lat) : null,
+        locationLng: (ev as any).location_lng != null ? Number((ev as any).location_lng) : null,
+        maxCapacity: (ev as any).max_capacity != null ? Number((ev as any).max_capacity) : null,
     }
 
     if (ev.kind === 'single' && first) {
@@ -792,6 +846,15 @@ export const registerEvent = async (req: AuthRequest, res: Response) => {
             .maybeSingle()
         if (existing && existing.payment_status === 'paid')
             return res.status(400).json({ result: 'error', message: '该期次已报名' })
+
+        // 人数上限：按活动去重报名人数校验（本人已在名单内则不算超过）
+        const capacity = (bundle.ev as any).max_capacity != null ? Number((bundle.ev as any).max_capacity) : null
+        if (capacity != null && capacity > 0) {
+            const joined = await distinctParticipantUserIds(eventId)
+            const others = joined.filter((id) => id !== userId)
+            if (others.length >= capacity)
+                return res.status(400).json({ result: 'error', message: '活动报名人数已满' })
+        }
 
         const price = Number(opt?.price ?? 0)
 

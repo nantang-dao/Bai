@@ -3510,6 +3510,16 @@ export interface CommunityEventListItem {
   registrationEnd: string
   /** 付费时 Semi 转账目标地址（非发布人个人钱包时由发布方填写） */
   paymentAddress: string
+  /** 活动地点文字地址 */
+  locationText?: string
+  /** 活动地点纬度（可选，配合 locationLng 使用） */
+  locationLat?: number | null
+  /** 活动地点经度（可选） */
+  locationLng?: number | null
+  /** 报名人数上限，null 或未设置表示不限 */
+  maxCapacity?: number | null
+  /** 已报名去重人数 */
+  participantUserCount?: number
   tag: { id: string; name: string; colorHex: string } | null
   packFrequency?: string | null
   packRangeStart?: string | null
