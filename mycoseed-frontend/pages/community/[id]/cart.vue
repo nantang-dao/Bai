@@ -1,93 +1,134 @@
 <template>
-  <div class="min-h-screen pb-40">
-    <header class="sticky top-0 z-40 bg-card border-b border-border px-4 py-3 flex items-center gap-3">
-      <button type="button" class="p-2 -ml-2 rounded-xl hover:bg-input-bg" @click="router.back()">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-      <h1 class="text-lg font-bold text-text-title flex-1">购物车</h1>
-      <NuxtLink v-if="!billingDisabled" to="/bills" class="text-sm text-primary font-medium">账单中心</NuxtLink>
-    </header>
-
-    <div v-if="loading" class="p-8 text-center text-text-placeholder">加载中…</div>
-
-    <div v-else-if="!items.length" class="p-10 text-center">
-      <p class="text-text-placeholder mb-4">购物车是空的</p>
-      <NuxtLink :to="`/community/${communityId}/marketplace`">
-        <PixelButton variant="primary">去商城逛逛</PixelButton>
-      </NuxtLink>
-    </div>
-
-    <div v-else class="max-w-2xl mx-auto px-4 py-4 space-y-4">
-      <!-- 多收款方提示（PRD §12.1） -->
-      <div
-        v-if="groups.length > 1"
-        class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-700"
-      >
-        本单涉及 {{ groups.length }} 个收款方，结算时需分 {{ groups.length }} 笔付款。
+  <div class="min-h-screen pb-40" data-testid="cart-page">
+    <div class="w-full max-w-[820px] mx-auto">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            class="w-9 h-9 rounded-lg border border-border bg-card text-text-body inline-flex items-center justify-center hover:bg-muted hover:text-text-title transition-colors shrink-0"
+            aria-label="返回"
+            @click="router.back()"
+          >
+            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h1 class="text-xl leading-7 font-semibold text-text-title">购物车</h1>
+            <p class="text-xs text-text-body mt-0.5">确认商品后在账单中心统一结算</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <NuxtLink
+            :to="`/community/${communityId}/marketplace`"
+            class="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-border bg-card text-text-title text-[13px] font-medium hover:bg-muted hover:border-border-strong transition-colors"
+          >
+            继续挑选
+          </NuxtLink>
+          <NuxtLink
+            v-if="!billingDisabled"
+            to="/bills"
+            class="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-border bg-card text-text-title text-[13px] font-medium hover:bg-muted hover:border-border-strong transition-colors"
+          >
+            账单中心
+          </NuxtLink>
+        </div>
       </div>
 
-      <div
-        v-for="g in groups"
-        :key="g.key"
-        class="rounded-2xl border border-border bg-card overflow-hidden"
-      >
-        <div class="px-4 py-3 border-b border-border flex items-center justify-between">
-          <div class="font-bold text-text-title">{{ g.label }}</div>
-          <div class="text-sm text-text-placeholder">{{ g.items.length }} 件</div>
+      <div v-if="loading" class="rounded-xl bg-card border border-border shadow-soft p-10 text-center text-text-placeholder text-sm">加载中…</div>
+
+      <div v-else-if="billingDisabled" class="rounded-xl bg-card border border-border shadow-soft p-10 text-center">
+        <p class="text-text-placeholder text-sm mb-4">该社区未开启账单系统</p>
+        <NuxtLink
+          :to="`/community/${communityId}/marketplace`"
+          class="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition-colors"
+        >去商城逛逛</NuxtLink>
+      </div>
+
+      <div v-else-if="!items.length" class="rounded-xl bg-card border border-border shadow-soft p-10 text-center">
+        <div class="w-[52px] h-[52px] rounded-full bg-primary-soft text-primary flex items-center justify-center mx-auto mb-3">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.25 3h1.386c.51 0 .955.343 1.087.835l.383 1.437M7.5 14.25a3 3 0 0 0-3 3h15.75m-12.75-3h11.218c1.121-2.3 2.1-4.684 2.924-7.138a60.114 60.114 0 0 0-16.536-1.84M7.5 14.25 5.106 5.272M6 20.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Zm12.75 0a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0Z" />
+          </svg>
         </div>
+        <p class="text-text-body text-sm mb-4">购物车是空的</p>
+        <NuxtLink
+          :to="`/community/${communityId}/marketplace`"
+          class="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition-colors"
+        >去商城逛逛</NuxtLink>
+      </div>
+
+      <div v-else class="space-y-4">
+        <!-- 多收款方提示（PRD §12.1） -->
         <div
-          v-for="it in g.items"
-          :key="it.id"
-          class="px-4 py-3 border-b border-border last:border-b-0 flex gap-3"
-          :class="isInvalid(it) ? 'opacity-50' : ''"
+          v-if="groups.length > 1"
+          class="p-3 rounded-xl bg-warning-soft border border-[#FDE3BE] text-sm text-warning"
         >
-          <div class="flex-1 min-w-0">
-            <div class="font-medium text-text-title truncate">{{ it.title_snapshot }}</div>
-            <div class="text-xs text-text-placeholder mt-0.5">
-              {{ scopeText(scopeOf(it)) }} · 单价 {{ weiToToken(it.unit_price_text, decimals) }} {{ symbol }} × {{ it.quantity }}
-            </div>
-            <div v-if="isInvalid(it)" class="text-xs text-destructive mt-1">
-              已失效：{{ itemValidityText(it.validity) }}
-            </div>
+          本单涉及 {{ groups.length }} 个收款方，结算时需分 {{ groups.length }} 笔付款。
+        </div>
+
+        <div
+          v-for="g in groups"
+          :key="g.key"
+          class="rounded-xl border border-border bg-card shadow-soft overflow-hidden"
+        >
+          <div class="px-4 py-3 border-b border-[#EEF1F6] flex items-center justify-between">
+            <div class="font-semibold text-sm text-text-title">{{ g.label }}</div>
+            <div class="text-xs text-text-placeholder">{{ g.items.length }} 件</div>
           </div>
-          <div class="text-right shrink-0">
-            <div class="font-bold text-text-title">
-              {{ weiToToken(it.amount_text, decimals) }} {{ symbol }}
+          <div
+            v-for="it in g.items"
+            :key="it.id"
+            class="px-4 py-3 border-b border-[#EEF1F6] last:border-b-0 flex gap-3"
+            :class="isInvalid(it) ? 'opacity-50' : ''"
+          >
+            <div class="flex-1 min-w-0">
+              <div class="font-medium text-sm text-text-title truncate">{{ it.title_snapshot }}</div>
+              <div class="text-xs text-text-placeholder mt-0.5">
+                {{ scopeText(scopeOf(it)) }} · 单价 {{ weiToToken(it.unit_price_text, decimals) }} {{ symbol }} × {{ it.quantity }}
+              </div>
+              <div v-if="isInvalid(it)" class="text-xs text-destructive mt-1">
+                已失效：{{ itemValidityText(it.validity) }}
+              </div>
             </div>
-            <button
-              type="button"
-              class="text-xs text-destructive mt-1 disabled:opacity-50"
-              :disabled="removingId === it.id"
-              @click="removeItem(it)"
-            >
-              {{ isInvalid(it) ? '移除' : '删除' }}
-            </button>
+            <div class="text-right shrink-0">
+              <div class="font-semibold text-sm text-text-title tabular-nums">
+                {{ weiToToken(it.amount_text, decimals) }} {{ symbol }}
+              </div>
+              <button
+                type="button"
+                class="text-xs text-destructive mt-1 disabled:opacity-50 hover:underline"
+                :disabled="removingId === it.id"
+                @click="removeItem(it)"
+              >
+                {{ isInvalid(it) ? '移除' : '删除' }}
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+        <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+      </div>
     </div>
 
     <!-- 底部结算栏 -->
     <div
       v-if="!loading && !billingDisabled && items.length"
-      class="fixed bottom-0 left-60 right-0 bg-card border-t border-border px-4 py-3 z-30"
+      class="fixed bottom-0 left-0 lg:left-60 right-0 bg-card border-t border-border px-4 py-3 z-30"
     >
-      <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <div class="max-w-[820px] mx-auto flex items-center gap-3">
         <div class="flex-1">
           <div class="text-xs text-text-placeholder">有效商品合计</div>
-          <div class="text-lg font-bold text-text-title">{{ totalDisplay }} {{ symbol }}</div>
+          <div class="text-lg font-bold text-text-title tabular-nums">{{ totalDisplay }} {{ symbol }}</div>
         </div>
-        <PixelButton
-          variant="primary"
+        <button
+          type="button"
+          class="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="!hasValidItems"
           @click="goCheckout"
         >
           去结算
-        </PixelButton>
+        </button>
       </div>
     </div>
   </div>
@@ -96,8 +137,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import PixelButton from '~/components/pixel/PixelButton.vue'
 import type { BillItemRow, BillRow } from '~/utils/api'
+import { getCommunityById } from '~/utils/api'
 import { weiToToken } from '~/utils/display'
 import { itemValidityText, scopeText } from '~/composables/useBilling'
 

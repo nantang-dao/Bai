@@ -1,14 +1,23 @@
 <template>
-  <div class="min-h-screen pb-24 px-4 py-6 max-w-lg mx-auto">
-    <header class="flex items-center gap-3 mb-6">
-      <button type="button" class="p-2 -ml-2 rounded-xl hover:bg-input-bg" @click="router.back()">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  <div class="max-w-[1120px] mx-auto pb-16">
+    <header class="max-w-2xl flex items-center gap-3 mb-6">
+      <button
+        type="button"
+        class="w-8 h-8 rounded-lg border border-border bg-card flex items-center justify-center text-text-body hover:bg-input-bg shrink-0"
+        aria-label="返回"
+        @click="router.back()"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
-      <h1 class="text-xl font-bold text-text-title">日历标签管理</h1>
+      <div>
+        <h1 class="text-2xl font-semibold text-text-title leading-8">日历标签管理</h1>
+        <p class="text-[13px] text-text-body mt-0.5">维护活动标签与颜色</p>
+      </div>
     </header>
 
+    <div class="max-w-2xl">
     <p v-if="!isSuperAdmin" class="text-destructive">仅总管理员可编辑</p>
 
     <template v-else>
@@ -36,6 +45,7 @@
         <PixelButton variant="primary" :disabled="creating" @click="createTag">添加</PixelButton>
       </div>
     </template>
+    </div>
 
     <Teleport to="body">
       <div
@@ -43,7 +53,7 @@
         class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         @click.self="editing = null"
       >
-        <div class="bg-card rounded-3xl p-6 w-full max-w-sm space-y-3">
+        <div class="bg-card border border-border rounded-2xl p-6 w-full max-w-sm space-y-3">
           <h3 class="font-bold text-lg">编辑标签</h3>
           <input v-model="editName" class="w-full h-10 px-3 rounded-xl border border-border bg-input-bg" />
           <div class="flex items-center gap-2">

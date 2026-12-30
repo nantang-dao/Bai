@@ -637,14 +637,6 @@
               <span class="text-text-placeholder">›</span>
             </NuxtLink>
           </section>
-
-          <section class="bg-card rounded-xl border border-border shadow-soft p-4 space-y-3">
-            <h2 class="font-bold text-text-title">社区功能包管理</h2>
-            <div class="flex items-center justify-between py-3 opacity-50 cursor-not-allowed">
-              <span class="text-text-body">功能包管理</span>
-              <span class="text-xs text-text-placeholder">待完善</span>
-            </div>
-          </section>
         </div>
       </template>
     </div>

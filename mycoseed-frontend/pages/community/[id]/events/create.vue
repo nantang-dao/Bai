@@ -1,15 +1,23 @@
 <template>
-  <div class="min-h-screen pb-24 px-4 py-6 max-w-lg mx-auto">
-    <header class="flex items-center gap-3 mb-6">
-      <button type="button" class="p-2 -ml-2 rounded-xl hover:bg-input-bg" @click="router.back()">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+  <div class="max-w-[1120px] mx-auto pb-16">
+    <header class="max-w-2xl flex items-center gap-3 mb-6">
+      <button
+        type="button"
+        class="w-8 h-8 rounded-lg border border-border bg-card flex items-center justify-center text-text-body hover:bg-input-bg shrink-0"
+        aria-label="返回"
+        @click="router.back()"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
-      <h1 class="text-xl font-bold text-text-title">发布活动</h1>
+      <div>
+        <h1 class="text-2xl font-semibold text-text-title leading-8">发布活动</h1>
+        <p class="text-[13px] text-text-body mt-0.5">填写活动信息并发布到社区</p>
+      </div>
     </header>
 
-    <div class="space-y-4">
+    <div class="max-w-2xl space-y-4">
       <div>
         <label class="text-sm font-bold text-text-body">类型</label>
         <div class="flex flex-wrap gap-2 mt-1">
@@ -84,7 +92,7 @@
           </div>
         </div>
         <div>
-          <label class="text-sm font-bold">金额（可为 0）</label>
+          <label class="text-sm font-bold">费用（{{ pointName }}，可为 0）</label>
           <input v-model.number="singlePrice" type="number" min="0" step="0.5" class="w-full h-11 px-3 rounded-xl border border-border bg-input-bg mt-1" />
         </div>
       </template>
@@ -108,6 +116,7 @@
           <div v-for="(o, i) in subOptions" :key="i" class="flex gap-2 items-center">
             <input v-model="o.title" placeholder="名称" class="flex-1 h-10 px-2 rounded-xl border border-border bg-input-bg" />
             <input v-model.number="o.price" type="number" min="0" step="0.5" class="w-24 h-10 px-2 rounded-xl border border-border bg-input-bg" />
+            <span class="text-xs text-text-placeholder whitespace-nowrap">{{ pointName }}</span>
             <button type="button" class="text-red-500" @click="subOptions.splice(i, 1)">×</button>
           </div>
         </div>
@@ -165,6 +174,7 @@
           <div v-for="(o, i) in packOptions" :key="i" class="flex gap-2 items-center">
             <input v-model="o.title" placeholder="名称" class="flex-1 h-10 px-2 rounded-xl border border-border bg-input-bg" />
             <input v-model.number="o.price" type="number" min="0" step="0.5" class="w-24 h-10 px-2 rounded-xl border border-border bg-input-bg" />
+            <span class="text-xs text-text-placeholder whitespace-nowrap">{{ pointName }}</span>
             <button type="button" class="text-red-500" @click="packOptions.splice(i, 1)">×</button>
           </div>
         </div>
@@ -181,6 +191,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PixelButton from '~/components/pixel/PixelButton.vue'
 import type { CalendarTag } from '~/utils/api'
+import { getPointLabel } from '~/utils/display'
 import { useCommunityStore } from '~/stores/community'
 
 definePageMeta({ layout: 'default', middleware: 'auth' })
@@ -200,6 +211,7 @@ const toast = useToast()
 const communityStore = useCommunityStore()
 
 const communityId = computed(() => route.params.id as string)
+const pointName = computed(() => getPointLabel(communityStore.currentCommunity?.pointName))
 
 const kind = ref<'single' | 'composite' | 'pack'>('single')
 const title = ref('')

@@ -45,12 +45,9 @@
             </a>
           </div>
 
-          <!-- 未付款：三选一 -->
+          <!-- 未付款：再次尝试 / 取消本笔 -->
           <div v-if="isUnpaid" class="space-y-2 pt-1">
             <PixelButton variant="primary" block @click="retryPay">再次尝试付款</PixelButton>
-            <PixelButton variant="secondary" block :disabled="busy" @click="holdToCart">
-              挂到购物车（稍后付）
-            </PixelButton>
             <PixelButton variant="ghost" block :disabled="busy" @click="cancelOrder">取消本笔</PixelButton>
           </div>
 

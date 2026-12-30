@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-[1280px] mx-auto">
+  <div class="mx-auto w-full min-w-0 max-w-[1280px]">
     <!-- 没有选择社区 -->
     <div v-if="!communityStore.currentCommunityId" class="bg-card rounded-2xl border border-border shadow-soft">
       <UiEmptyState
@@ -14,7 +14,7 @@
     </div>
 
     <!-- 社区内容 -->
-    <div v-else class="space-y-4">
+    <div v-else class="min-w-0 space-y-4">
       <!-- 页头 -->
       <UiPageHeader :title="community?.name || '社区首页'" :subtitle="community?.description || ''">
         <template #actions>
@@ -161,9 +161,6 @@
         </aside>
       </div>
 
-      <!-- 社区游戏区（独立于 Tab，位于页面上方） -->
-      <GameZoneCard />
-
       <!-- 文字 Tab -->
       <div class="flex items-center gap-6 border-b border-border" role="tablist">
         <button
@@ -193,7 +190,7 @@
           <template #header>
             <span class="flex-1">关于我们</span>
           </template>
-          <div class="text-sm text-text-body whitespace-pre-wrap">{{ community?.markdownIntro || '暂无介绍' }}</div>
+          <div class="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-text-body">{{ community?.markdownIntro || '暂无介绍' }}</div>
         </PixelCard>
         <PixelCard v-if="announcements.length">
           <template #header>
@@ -210,11 +207,11 @@
             <li v-for="a in sortedAnnouncements" :key="a.id" class="flex items-start gap-2">
               <Icon v-if="a.isPinned" name="heroicons:megaphone" class="w-4 h-4 text-primary shrink-0 mt-0.5" />
               <div class="min-w-0">
-                <div class="text-sm font-medium text-text-title">
+                <div class="break-words [overflow-wrap:anywhere] text-sm font-medium text-text-title">
                   {{ a.title }}
                   <UiBadge v-if="a.isPinned" tone="primary" class="ml-1 align-middle">置顶</UiBadge>
                 </div>
-                <p v-if="a.content" class="text-xs text-text-body mt-0.5 whitespace-pre-wrap">{{ a.content }}</p>
+                <p v-if="a.content" class="mt-0.5 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-xs text-text-body">{{ a.content }}</p>
               </div>
             </li>
           </ul>
@@ -275,7 +272,7 @@
             <article
               v-for="post in posts"
               :key="post.id"
-              class="bg-card rounded-xl border border-border shadow-soft p-4"
+              class="min-w-0 overflow-hidden bg-card rounded-xl border border-border shadow-soft p-4"
               data-testid="post-card"
             >
               <!-- 帖子头 -->
@@ -313,13 +310,13 @@
 
               <!-- 帖子正文 -->
               <div
-                class="mt-3"
+                class="mt-3 min-w-0"
                 @pointerdown="startLongPress('post', post.authorId)"
                 @pointerup="cancelLongPress"
                 @pointerleave="cancelLongPress"
                 @pointercancel="cancelLongPress"
               >
-                <div class="text-sm text-text-title whitespace-pre-wrap leading-relaxed">
+                <div class="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-sm text-text-title leading-relaxed">
                   <p :class="needsTextExpand(post.content) && !isTextExpanded(post.id) ? 'line-clamp-10' : ''">
                     {{ post.content }}
                   </p>
@@ -347,32 +344,32 @@
                 <!-- 点赞名单与评论 -->
                 <div
                   v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0 || (postCommentsMap.get(post.id)?.length ?? 0) > 0"
-                  class="mt-3 px-3 py-2.5 bg-muted rounded-lg text-xs space-y-1.5"
+                  class="mt-3 min-w-0 px-3 py-2.5 bg-muted rounded-lg text-xs space-y-1.5"
                 >
-                  <div v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0" class="text-text-body">
+                  <div v-if="(postLikesMap.get(post.id)?.length ?? 0) > 0" class="min-w-0 break-words [overflow-wrap:anywhere] text-text-body">
                     <span class="text-primary font-medium">赞 </span>
                     {{ formatLikesNames(postLikesMap.get(post.id) ?? []) }}
                   </div>
                   <div
                     v-for="c in (postCommentsMap.get(post.id) ?? [])"
                     :key="c.id"
-                    class="text-text-body flex items-baseline gap-1 flex-wrap rounded px-1 -mx-1 hover:bg-card/70 group/comment"
+                    class="min-w-0 text-text-body flex items-baseline gap-1 flex-wrap rounded px-1 -mx-1 hover:bg-card/70 group/comment"
                   >
                     <div
-                      class="flex-1 min-w-0 flex items-baseline gap-1 flex-wrap cursor-pointer"
+                      class="flex-1 min-w-0 flex items-baseline gap-1 flex-wrap break-words [overflow-wrap:anywhere] cursor-pointer"
                       @pointerdown="startLongPress('comment', c.authorId)"
                       @pointerup="cancelLongPress"
                       @pointerleave="cancelLongPress"
                       @pointercancel="cancelLongPress"
                       @click.stop="onCommentClick(post.id, c, $event)"
                     >
-                      <span v-if="c.replyTo" class="text-text-body">
+                      <span v-if="c.replyTo" class="min-w-0 break-words [overflow-wrap:anywhere] text-text-body">
                         <span class="font-medium text-text-title">{{ c.author?.name || '用户' }}</span>
                         回复
                         <span class="font-medium text-text-title">{{ c.replyTo.name || '用户' }}</span>：
                         {{ c.content }}
                       </span>
-                      <span v-else class="text-text-body">
+                      <span v-else class="min-w-0 break-words [overflow-wrap:anywhere] text-text-body">
                         <span class="font-medium text-text-title">{{ c.author?.name || '用户' }}</span>：{{ c.content }}
                       </span>
                     </div>
@@ -389,15 +386,15 @@
                 </div>
 
                 <!-- 评论输入 -->
-                <div v-if="commentInputPostId === post.id" class="mt-3 flex flex-col gap-1.5">
-                  <span v-if="replyTarget && replyTarget.postId === post.id" class="text-xs text-text-placeholder">
+                <div v-if="commentInputPostId === post.id" class="mt-3 flex min-w-0 flex-col gap-1.5">
+                  <span v-if="replyTarget && replyTarget.postId === post.id" class="truncate text-xs text-text-placeholder">
                     回复 {{ replyTarget.userName || '用户' }}
                   </span>
-                  <div class="flex gap-2">
+                  <div class="flex min-w-0 gap-2">
                     <input
                       v-model="commentInputText"
                       type="text"
-                      class="flex-1 h-9 px-3 rounded-lg border border-border bg-muted text-sm text-text-title placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/15"
+                      class="min-w-0 flex-1 h-9 px-3 rounded-lg border border-border bg-muted text-sm text-text-title placeholder:text-text-placeholder focus:outline-none focus:border-primary focus:ring-[3px] focus:ring-primary/15"
                       :placeholder="replyTarget?.postId === post.id ? '写回复...' : '写评论...'"
                       @keydown.enter.prevent="submitComment(post.id)"
                     />
@@ -539,7 +536,6 @@ import UiPageHeader from '~/components/ui/UiPageHeader.vue'
 import UiBadge from '~/components/ui/UiBadge.vue'
 import UiEmptyState from '~/components/ui/UiEmptyState.vue'
 import UiSkeleton from '~/components/ui/UiSkeleton.vue'
-import GameZoneCard from '~/components/community/GameZoneCard.vue'
 import { useApi } from '~/composables/useApi'
 import { useToast } from '~/composables/useToast'
 import { getCommunityById, getCommunityMembers, getCommunityAnnouncements, getCommunities, getApiBaseUrl, openTipToSemi, type Community, type Announcement } from '~/utils/api'

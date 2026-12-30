@@ -114,9 +114,9 @@ export const getTaskRewardSymbol = async (
       try {
         const communityList = communities || (await getCommunities())
         const fromList = communityList?.find((c: any) => String(c.id) === String(communityId))
-        if (fromList?.pointName) return fromList.pointName
+        if (fromList?.pointName) return getPointLabel(fromList.pointName)
         const byId = await getCommunityById(String(communityId), baseUrl)
-        if (byId?.pointName) return byId.pointName
+        if (byId?.pointName) return getPointLabel(byId.pointName)
       } catch (_) {}
     }
 
@@ -141,7 +141,7 @@ export const getTaskRewardSymbol = async (
 
     const community = communityList.find((c: any) => creator.communities.includes(c.id))
     if (community && community.pointName) {
-      return community.pointName
+      return getPointLabel(community.pointName)
     }
 
     return task?.currency === 'PTS' ? 'PTS' : '积分'
@@ -149,4 +149,36 @@ export const getTaskRewardSymbol = async (
     console.error('Failed to get task reward symbol:', error)
     return task?.currency === 'PTS' ? 'PTS' : '积分'
   }
+}
+
+/**
+ * 社区积分名称规范化：优先使用社区自定义名称，空值或通用占位统一回退为“积分”
+ */
+export const getPointLabel = (pointName?: string | null): string => {
+  const name = typeof pointName === 'string' ? pointName.trim() : ''
+  if (!name || name === '社区积分') return '积分'
+  return name
+}
+
+/**
+ * 积分价格展示：保留原有数字格式（千分位、最多两位小数），单位使用社区积分名称
+ * 例：formatPointsPrice(12.5, 'NT') => '12.5 NT'；formatPointsPrice(0, '') => '0 积分'
+ */
+export const formatPointsPrice = (
+  amount: number | string | null | undefined,
+  pointName?: string | null,
+  options?: { minFractionDigits?: number; maxFractionDigits?: number }
+): string => {
+  const label = getPointLabel(pointName)
+  if (amount === null || amount === undefined || amount === '') return `0 ${label}`
+  const n = typeof amount === 'number' ? amount : Number(amount)
+  if (!Number.isFinite(n)) {
+    const raw = String(amount).trim()
+    return `${raw || '0'} ${label}`
+  }
+  const formatted = n.toLocaleString('zh-CN', {
+    minimumFractionDigits: options?.minFractionDigits ?? 0,
+    maximumFractionDigits: options?.maxFractionDigits ?? 2
+  })
+  return `${formatted} ${label}`
 }

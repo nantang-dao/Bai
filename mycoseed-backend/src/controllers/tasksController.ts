@@ -1035,12 +1035,22 @@ export const createTask = async (req: AuthRequest, res: Response) => {
         }
       }
       const requestedMode = params.pointsMode
-      const effectiveMode: 'db' | 'chain' =
-        requestedMode === 'db' || requestedMode === 'chain'
-          ? requestedMode
-          : communityDefault === 'chain'
-            ? 'chain'
+      let effectiveMode: 'db' | 'chain'
+      if (communityDefault === 'chain') {
+        // 社区仅支持链上积分（NT）：禁止降级为链下积分
+        if (requestedMode === 'db') {
+          return res.status(400).json({
+            error: '该社区仅支持链上积分（NT）',
+            message: '该社区仅支持链上积分（NT）',
+          })
+        }
+        effectiveMode = 'chain'
+      } else {
+        effectiveMode =
+          requestedMode === 'db' || requestedMode === 'chain'
+            ? requestedMode
             : 'db'
+      }
 
       if (effectiveMode === 'chain' && !req.user?.semi_id) {
         return res.status(403).json({

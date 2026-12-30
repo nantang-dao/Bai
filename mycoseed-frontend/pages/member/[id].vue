@@ -12,16 +12,34 @@
       </span>
     </div>
 
-    <!-- Hero：资料卡 + 数字身份卡 -->
+    <!-- Hero：资料卡 + 数字身份卡（移动端为翻转卡） -->
     <section
-      class="mb-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_372px]"
+      class="mb-5"
       data-testid="profile-hero"
     >
-      <!-- 资料卡 -->
       <div
-        class="flex min-w-0 flex-col rounded-xl border border-border bg-card px-5 pb-0 pt-5 shadow-soft sm:px-[26px] sm:pt-6"
-        data-testid="profile-card"
+        class="flip-card-container"
+        :class="{ 'is-flipped': isFlipped, 'cursor-pointer': canFlip, 'cursor-default': !canFlip }"
+        data-testid="profile-flip-card"
+        @click="handleFlipCardClick"
       >
+        <div class="flip-card-inner">
+          <!-- 资料卡（移动端正面） -->
+          <div
+            class="flip-card-face flip-card-front relative flex min-w-0 flex-col rounded-xl border border-border bg-card px-5 pb-0 pt-5 shadow-soft sm:px-[26px] sm:pt-6"
+            data-testid="profile-card"
+          >
+        <!-- 移动端翻转提示（仅已绑定 Semi 可见，位于卡片右上角） -->
+        <span
+          v-if="walletAddress"
+          data-testid="profile-flip-hint"
+          class="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-primary-soft px-2 py-1 text-[10.5px] font-medium leading-none text-primary lg:hidden sm:static sm:mb-2 sm:self-end"
+        >
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          点击翻转查看数字身份
+        </span>
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-[18px]">
           <!-- 头像 -->
           <div class="shrink-0">
@@ -86,9 +104,10 @@
           <!-- 本人操作 -->
           <div v-if="isMyProfile" class="flex shrink-0 items-center gap-2 pt-1">
             <NuxtLink
-              to="/settings"
+              to="/settings#profile"
               data-testid="profile-edit-link"
               class="inline-flex h-[38px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-[15px] text-[13.5px] font-semibold text-white transition-colors hover:bg-primary-hover"
+              @click.stop
             >
               <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L10.582 16.07a4.5 4.5 0 0 1-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 0 1 1.13-1.897l8.932-8.931Zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0 1 15.75 21H5.25A2.25 2.25 0 0 1 3 18.75V8.25A2.25 2.25 0 0 1 5.25 6H10" />
@@ -101,6 +120,7 @@
               aria-label="设置"
               data-testid="profile-settings-link"
               class="inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-border bg-card text-text-body transition-colors hover:border-border-strong hover:bg-muted hover:text-text-title"
+              @click.stop
             >
               <svg class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 0 1 0 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 0 1 0-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281Z" />
@@ -110,10 +130,11 @@
           </div>
         </div>
 
+        <div class="flex-1" aria-hidden="true" />
+
         <!-- 统计 -->
         <div
-          class="mt-[22px] grid border-t border-[#EEF1F6]"
-          :class="isMyProfile ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'"
+          class="mt-[22px] grid grid-cols-3 border-t border-[#EEF1F6]"
           data-testid="profile-stats"
         >
           <div
@@ -121,37 +142,21 @@
             :key="stat.key"
             class="relative flex flex-col gap-0.5 px-3.5 pb-[18px] pt-4 first:pl-0"
           >
-            <span
-              class="inline-flex items-center gap-[5px] text-[22px] font-bold leading-7 tracking-[-0.01em] tabular-nums"
-              :class="stat.accent ? 'text-primary' : 'text-text-title'"
-            >
-              <svg
-                v-if="stat.key === 'points'"
-                class="h-[17px] w-[17px]"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="8.25" />
-                <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
-              </svg>
+            <span class="inline-flex items-center gap-[5px] text-[22px] font-bold leading-7 tracking-[-0.01em] tabular-nums text-text-title">
               {{ stat.value }}
             </span>
             <span class="inline-flex items-center gap-1 text-xs text-text-placeholder">{{ stat.label }}</span>
           </div>
         </div>
-      </div>
+          </div>
 
-      <!-- 数字身份卡 -->
-      <aside
-        class="flex min-w-0 flex-col rounded-xl border border-border bg-card px-5 pb-4 pt-5 shadow-soft"
-        aria-label="数字身份与积分"
-        data-testid="profile-wallet"
-      >
+          <!-- 数字身份卡（移动端背面；点击空白区域翻回正面） -->
+          <aside
+            class="flip-card-face flip-card-back flex min-w-0 flex-col rounded-xl border border-border bg-card px-5 pb-4 pt-5 shadow-soft"
+            aria-label="数字身份"
+            data-testid="profile-card-back"
+          >
+            <div class="flex min-h-0 flex-1 flex-col" data-testid="profile-wallet">
         <div class="mb-3.5 flex items-center justify-between gap-2.5">
           <div class="flex items-center gap-2.5">
             <span class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[9px] bg-primary-soft text-primary">
@@ -234,6 +239,7 @@
               class="h-[58px] w-[58px] shrink-0 rounded-lg border border-border bg-white p-1"
               aria-label="钱包地址二维码"
               data-testid="member-qr"
+              @click.stop
             >
               <svg viewBox="0 0 21 21" shape-rendering="crispEdges" class="h-full w-full" aria-hidden="true">
                 <rect
@@ -268,7 +274,7 @@
             <div class="min-w-0">
               <div class="text-[13px] font-semibold text-text-title">数字身份</div>
               <div class="mt-0.5 text-xs leading-[18px] text-text-placeholder">
-                {{ isMyProfile ? '尚未关联 Semi，关联后将自动同步链上地址与积分资产' : '对方尚未关联 Semi 钱包' }}
+                {{ isMyProfile ? '尚未关联 Semi，关联后将自动同步链上地址' : '对方尚未关联 Semi 钱包' }}
               </div>
             </div>
             <span class="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full bg-[#EEF1F6] px-2 text-[11.5px] font-semibold leading-none text-text-body">
@@ -277,9 +283,10 @@
           </div>
           <div v-if="isMyProfile">
             <NuxtLink
-              to="/settings"
+              to="/settings#security"
               data-testid="profile-link-semi"
               class="inline-flex h-[34px] items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3 text-[13px] font-semibold text-white transition-colors hover:bg-primary-hover"
+              @click.stop
             >
               <svg class="h-[15px] w-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 1 1.242 7.244" />
@@ -289,62 +296,15 @@
           </div>
         </div>
 
-        <!-- 积分资产（仅自己可见） -->
-        <div
-          v-if="isMyProfile"
-          class="mt-3 border-t border-[#EEF1F6] pt-3"
-          data-testid="member-points"
-        >
-          <div class="mb-1.5 flex items-center justify-between gap-2">
-            <span class="text-[11.5px] font-medium tracking-[0.01em] text-text-placeholder">积分资产</span>
-            <span class="inline-flex items-center gap-[3px] text-[11px] text-text-placeholder">
-              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
-              </svg>
-              仅自己可见
-            </span>
-          </div>
-          <template v-if="hasAnyPoints">
-            <div
-              v-if="showNt"
-              data-testid="member-nt"
-              class="flex items-center justify-between gap-2.5 py-1 text-[12.5px] text-text-body"
-            >
-              <span class="inline-flex min-w-0 items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap">
-                <span class="inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full bg-primary-soft px-1.5 text-[11px] font-semibold leading-none text-primary">NT</span>
-                NT
-              </span>
-              <span class="font-semibold tabular-nums text-primary">{{ ntBalanceDisplay }}</span>
-            </div>
-            <div
-              v-for="row in offchainPoints"
-              :key="row.communityId"
-              data-testid="member-offchain-row"
-              class="flex items-center justify-between gap-2.5 py-1 text-[12.5px] text-text-body"
-            >
-              <span class="inline-flex min-w-0 items-center gap-[5px] overflow-hidden text-ellipsis whitespace-nowrap">
-                {{ row.communityName }} · {{ row.pointName }}
-              </span>
-              <span class="font-semibold tabular-nums text-text-title">{{ formatPoints(row.balance) }}</span>
-            </div>
-          </template>
-          <div
-            v-else
-            data-testid="member-points-empty"
-            class="mt-2.5 rounded-lg border border-[#EEF1F6] bg-muted px-3.5 py-3.5 text-center text-[12.5px] text-text-placeholder"
-          >
-            暂时还没有任何积分
-          </div>
-        </div>
-
         <!-- 底部关联信息 -->
         <div class="mt-auto flex items-center justify-between gap-2 pt-3 text-xs text-text-placeholder">
           <span class="min-w-0 truncate">{{ walletFootText }}</span>
           <NuxtLink
             v-if="isMyProfile"
-            to="/settings"
+            to="/settings#wallet"
             data-testid="profile-manage-link"
             class="inline-flex shrink-0 items-center gap-1 text-[12.5px] font-medium text-primary hover:text-primary-hover"
+            @click.stop
           >
             管理关联
             <svg class="h-[13px] w-[13px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -352,7 +312,68 @@
             </svg>
           </NuxtLink>
         </div>
-      </aside>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 积分资产（仅自己可见，跨社区汇总；独立卡片位于资料卡/翻转卡下方） -->
+    <section
+      v-if="isMyProfile"
+      class="mb-5 rounded-xl border border-border bg-card px-5 py-[18px] shadow-soft sm:px-[26px]"
+      data-testid="profile-points-assets"
+    >
+      <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <span class="inline-flex items-center gap-1.5 text-[13px] font-semibold text-text-title">
+          <svg class="h-3.5 w-3.5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3" />
+          </svg>
+          积分资产
+          <span class="font-normal text-text-placeholder">· 全部社区</span>
+        </span>
+        <span class="inline-flex items-center gap-[3px] text-[11px] text-text-placeholder">
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+          </svg>
+          仅自己可见
+        </span>
+      </div>
+      <div data-testid="member-points">
+        <div v-if="hasAnyPoints" class="flex flex-wrap gap-2">
+          <div
+            v-if="showNt"
+            data-testid="member-nt"
+            class="inline-flex max-w-full items-center gap-2 rounded-lg border border-primary/15 bg-primary-soft px-2.5 py-1.5"
+          >
+            <span class="inline-flex h-[22px] min-w-[22px] shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold leading-none text-white">NT</span>
+            <span class="truncate text-[12px] font-medium text-text-body">{{ ntAssetLabel }}</span>
+            <span class="shrink-0 text-[13px] font-semibold tabular-nums text-primary">{{ ntBalanceDisplay }}</span>
+          </div>
+          <div
+            v-for="row in offchainPoints"
+            :key="row.communityId"
+            data-testid="member-offchain-row"
+            class="inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-muted px-2.5 py-1.5"
+          >
+            <span class="inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="8.25" />
+                <path d="M12 7.5v9M14.6 9.6c-.5-.55-1.4-.9-2.6-.9-1.35 0-2.4.6-2.4 1.65 0 1 .8 1.45 2.4 1.8 1.6.35 2.4.85 2.4 1.85 0 1.05-1.05 1.65-2.4 1.65-1.2 0-2.1-.35-2.6-.9" />
+              </svg>
+            </span>
+            <span class="truncate text-[12px] font-medium text-text-body">{{ row.communityName }} · {{ row.pointName }}</span>
+            <span class="shrink-0 text-[13px] font-semibold tabular-nums text-text-title">{{ formatPoints(row.balance) }}</span>
+          </div>
+        </div>
+        <div
+          v-else
+          data-testid="member-points-empty"
+          class="rounded-lg border border-dashed border-border-strong bg-muted px-3.5 py-3 text-center text-[12px] text-text-placeholder"
+        >
+          暂无积分资产
+        </div>
+      </div>
     </section>
 
     <!-- 商城付款提示 -->
@@ -378,7 +399,7 @@
         </p>
         <div class="mt-2.5 flex flex-wrap items-center gap-2">
           <span class="inline-flex h-8 items-center gap-[7px] rounded-lg border border-[#FDE3BE] bg-white px-2.5 text-[12.5px] text-[#7C3A07]">
-            金额 <b class="font-mono font-semibold text-[#5C2C05]">{{ marketPayHint.amount }}</b>
+            金额 <b class="font-mono font-semibold text-[#5C2C05]">{{ marketPayHint.amount }} {{ pointName }}</b>
           </span>
           <span class="inline-flex min-h-8 max-w-full items-center gap-[7px] rounded-lg border border-[#FDE3BE] bg-white px-2.5 py-1 text-[12.5px] text-[#7C3A07]">
             备注 <b class="break-all font-mono font-semibold text-[#5C2C05]">{{ marketPayHint.remark }}</b>
@@ -767,7 +788,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onActivated } from 'vue'
+import { ref, computed, watch, onMounted, onActivated } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '~/stores/user'
 import { useCommunityStore } from '~/stores/community'
@@ -788,7 +809,7 @@ import {
   type EventPublicationItem,
   type PointsSummaryOffchain,
 } from '~/utils/api'
-import { getTaskRewardSymbol, weiToToken } from '~/utils/display'
+import { getTaskRewardSymbol, weiToToken, getPointLabel } from '~/utils/display'
 import {
   getTaskStatusText,
   getEventPaymentStatusLabel,
@@ -814,6 +835,7 @@ const memberId = route.params.id as string
 const userStore = useUserStore()
 const communityStore = useCommunityStore()
 const toast = useToast()
+const pointName = computed(() => getPointLabel(communityStore.currentCommunity?.pointName))
 
 // 商城付款提示（从预订跳转而来，默认在买家本人主页展示付款金额与备注）
 const marketPayHint = computed(() => {
@@ -896,6 +918,30 @@ const ntBalanceDisplay = computed(() => {
 })
 
 const hasAnyPoints = computed(() => showNt.value || offchainPoints.value.length > 0)
+
+// NT 为链上 Semi 钱包余额，归属南塘社区积分（命名与社区列表保持一致）
+const ntAssetLabel = computed(() => {
+  const community = fetchedCommunities.value.find((c: any) => String(c.id) === DEFAULT_COMMUNITY_UUID)
+  return `${community?.name || '南塘'} · NT`
+})
+
+// 移动端翻转卡：仅绑定 Semi（有钱包地址）时可翻转
+const isFlipped = ref(false)
+const canFlip = computed(() => !!walletAddress.value)
+
+watch(canFlip, (bound) => {
+  if (!bound) isFlipped.value = false
+})
+
+function handleFlipCardClick(event: MouseEvent) {
+  if (!canFlip.value) return
+  const target = event.target as HTMLElement | null
+  if (target?.closest('a, button')) return
+  // 桌面端为双栏静态布局，不触发翻转
+  if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches) return
+  // 点击正面空白翻到背面，点击背面空白翻回正面
+  isFlipped.value = !isFlipped.value
+}
 
 const tabs = [
   { id: 'ACCEPTED', label: '我参与的' },
@@ -1176,23 +1222,11 @@ const resultCount = computed(() => {
   return currentFeed.value.length
 })
 
-const availablePoints = computed(() => {
-  const communitySum = offchainPoints.value.reduce((sum, row) => sum + (Number(row.balance) || 0), 0)
-  const nt = Number(ntBalance.value || 0)
-  return communitySum + (Number.isFinite(nt) && nt > 0 ? nt : 0)
-})
-
-const profileStats = computed(() => {
-  const list = [
-    { key: 'accepted', label: '参与任务', value: formatCount(acceptedTasksTotal.value.length + participatedEvents.value.length), accent: false },
-    { key: 'published', label: '发布任务', value: formatCount(publishedTasksTotal.value.length + publishedEvents.value.length), accent: false },
-    { key: 'completed', label: '已完成', value: formatCount(acceptedTasksTotal.value.filter((t) => t.status === 'completed').length), accent: false },
-  ]
-  if (isMyProfile.value) {
-    list.push({ key: 'points', label: '可用积分', value: formatPoints(availablePoints.value), accent: true })
-  }
-  return list
-})
+const profileStats = computed(() => [
+  { key: 'accepted', label: '参与任务', value: formatCount(acceptedTasksTotal.value.length + participatedEvents.value.length) },
+  { key: 'published', label: '发布任务', value: formatCount(publishedTasksTotal.value.length + publishedEvents.value.length) },
+  { key: 'completed', label: '已完成', value: formatCount(acceptedTasksTotal.value.filter((t) => t.status === 'completed').length) },
+])
 
 const communityNameById = computed(() => {
   const map: Record<string, string> = {}
@@ -1517,5 +1551,89 @@ onActivated(() => {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+
+/* 移动端翻转卡：正反两面叠放在同一网格单元中，容器高度取两者最大值，两面等高 */
+.flip-card-container {
+  width: 100%;
+  perspective: 1000px;
+}
+
+.flip-card-inner {
+  position: relative;
+  display: grid;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.flip-card-container.is-flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-card-face {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-card-front {
+  position: relative;
+}
+
+.flip-card-back {
+  position: relative;
+  transform: rotateY(180deg);
+  visibility: hidden;
+}
+
+.flip-card-container.is-flipped .flip-card-front {
+  visibility: hidden;
+}
+
+.flip-card-container.is-flipped .flip-card-back {
+  visibility: visible;
+}
+
+/* 桌面端（lg 及以上）：还原为左右双栏静态布局 */
+@media (min-width: 1024px) {
+  .flip-card-container {
+    perspective: none;
+    cursor: default;
+  }
+
+  .flip-card-container .flip-card-inner,
+  .flip-card-container.is-flipped .flip-card-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 372px;
+    gap: 20px;
+    align-items: stretch;
+    transform: none;
+    transform-style: flat;
+    transition: none;
+  }
+
+  .flip-card-container .flip-card-face,
+  .flip-card-container.is-flipped .flip-card-face {
+    grid-area: auto;
+    align-self: stretch;
+    backface-visibility: visible;
+    -webkit-backface-visibility: visible;
+  }
+
+  .flip-card-container .flip-card-front,
+  .flip-card-container.is-flipped .flip-card-front {
+    transform: none;
+    visibility: visible;
+  }
+
+  .flip-card-container .flip-card-back,
+  .flip-card-container.is-flipped .flip-card-back {
+    transform: none;
+    visibility: visible;
+  }
 }
 </style>

@@ -9,7 +9,7 @@
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
-      <h1 class="text-lg font-bold text-text-title">FAQ 详情</h1>
+      <h1 class="text-lg font-bold text-text-title">常见问题详情</h1>
       <div class="w-9" />
     </header>
 
@@ -17,7 +17,7 @@
       <div class="text-sm text-text-placeholder" v-if="loading">加载中...</div>
       <div class="text-sm text-destructive" v-else-if="error">{{ error }}</div>
 
-      <div v-else class="bg-card rounded-2xl shadow-soft border border-border p-4">
+      <div v-else class="bg-card rounded-xl shadow-soft border border-border p-4">
         <div class="text-base font-bold text-text-title leading-snug">
           {{ faq?.question }}
         </div>

@@ -89,12 +89,17 @@
         class="relative w-9 h-9 flex items-center justify-center rounded-lg text-text-body hover:bg-muted hover:text-text-title transition-colors"
         title="消息"
         aria-label="消息"
+        data-testid="header-notifications-link"
       >
         <Icon name="heroicons:bell" class="w-5 h-5" />
         <span
-          v-if="hasUnread"
-          class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#B91C1C] ring-2 ring-card"
-        />
+          v-if="unreadCount > 0"
+          class="absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[11px] font-bold leading-none text-white tabular-nums ring-2 ring-card"
+          data-testid="header-notifications-badge"
+          :aria-label="`${unreadCount} 条未读消息`"
+        >
+          {{ unreadDisplay }}
+        </span>
       </NuxtLink>
 
       <button
@@ -132,7 +137,9 @@ const router = useRouter()
 const communityStore = useCommunityStore()
 const userStore = useUserStore()
 const api = useApi()
-const hasUnread = ref(false)
+const unreadCount = ref(0)
+const unreadDisplay = computed(() => (unreadCount.value > 99 ? '99+' : String(unreadCount.value)))
+let refreshUnreadSeq = 0
 
 // 移动端社区切换下拉（桌面端由 Sidebar 的切换器承担）
 const mobileSwitcherRef = ref<HTMLElement | null>(null)
@@ -195,15 +202,22 @@ const pageContext = computed(() => {
 
 async function refreshUnread() {
   if (!userStore.isAuthenticated) {
-    hasUnread.value = false
+    refreshUnreadSeq++
+    unreadCount.value = 0
     return
   }
+  const seq = ++refreshUnreadSeq
   try {
     const summary = await api.getNotificationSummary({ communityId: communityStore.currentCommunityId })
-    hasUnread.value = !!summary.hasUnread
+    if (seq !== refreshUnreadSeq) return
+    unreadCount.value = Number(summary.unreadTotal || 0)
   } catch {
     // 忽略错误，避免影响 header
   }
+}
+
+function onNotificationsRefresh() {
+  void refreshUnread()
 }
 
 function navigateToProfile() {
@@ -219,6 +233,9 @@ onMounted(async () => {
   if (typeof document !== 'undefined') {
     document.addEventListener('click', onMobileDocumentClick)
   }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('notifications:refresh', onNotificationsRefresh)
+  }
   if (!userStore.user) {
     await userStore.getUser()
   }
@@ -229,10 +246,14 @@ onBeforeUnmount(() => {
   if (typeof document !== 'undefined') {
     document.removeEventListener('click', onMobileDocumentClick)
   }
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('notifications:refresh', onNotificationsRefresh)
+    refreshUnreadSeq++
+  }
 })
 
 watch(
-  () => [communityStore.currentCommunityId, userStore.isAuthenticated],
+  () => [communityStore.currentCommunityId, userStore.isAuthenticated, userStore.user?.id, route.fullPath],
   () => refreshUnread()
 )
 </script>

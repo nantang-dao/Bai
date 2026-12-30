@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen bg-background py-8">
-    <div class="w-[calc(100%+3rem)] min-w-0 max-w-none -ml-6 px-2 sm:mx-auto sm:ml-auto sm:w-full sm:max-w-[1536px] sm:px-6">
+    <div class="mx-auto w-full min-w-0 max-w-[1536px] px-0 sm:px-6">
       <!-- 页头：标题 + 创建任务 -->
       <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div class="min-w-0">
@@ -25,10 +25,10 @@
 
       <!-- 统一工具栏：状态分段 + 搜索排序 + 标签筛选 -->
       <div class="mb-6 rounded-xl border border-border bg-card p-3 shadow-soft sm:p-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <!-- 状态分段控件 -->
           <div
-            class="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[10px] bg-muted p-1 ring-1 ring-inset ring-border"
+            class="flex w-full min-w-0 flex-wrap items-center gap-0.5 rounded-[10px] bg-muted p-1 ring-1 ring-inset ring-border sm:inline-flex sm:w-auto"
             role="group"
             aria-label="任务状态"
           >
@@ -50,7 +50,7 @@
           </div>
 
           <!-- 搜索框 + 排序下拉 -->
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-none">
+          <div class="flex w-full min-w-0 flex-col items-stretch gap-2 sm:w-auto sm:flex-none sm:flex-row sm:items-center">
             <div class="relative w-full min-w-0 sm:w-[248px] sm:flex-none">
               <svg class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-placeholder" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
@@ -65,7 +65,7 @@
             <select
               v-model="sortBy"
               aria-label="排序方式"
-              class="h-9 shrink-0 rounded-lg border border-border bg-input-bg px-3 text-[13px] font-medium text-text-body transition-colors hover:border-border-strong hover:bg-card focus:border-primary focus:bg-card focus:outline-none focus:ring-[3px] focus:ring-primary/10"
+              class="h-9 w-full shrink-0 rounded-lg border border-border bg-input-bg px-3 text-[13px] font-medium text-text-body transition-colors hover:border-border-strong hover:bg-card focus:border-primary focus:bg-card focus:outline-none focus:ring-[3px] focus:ring-primary/10 sm:w-auto"
             >
               <option value="createdAt">最新发布</option>
               <option value="deadline">即将截止</option>
@@ -168,31 +168,31 @@
                   v-if="item.status === 'completed' && taskChainMap[item.id]?.length"
                   class="text-xs bg-success-soft text-success px-2 py-1 rounded-xl font-medium"
                 >
-                  已转账 {{ weiToToken(taskChainMap[item.id][0]?.actual_amount || taskChainMap[item.id][0]?.amount) || item.reward || 0 }} 积分
+                  已转账 {{ weiToToken(taskChainMap[item.id][0]?.actual_amount || taskChainMap[item.id][0]?.amount) || item.reward || 0 }} {{ pointName }}
                 </span>
                 <span
                   v-else-if="item.status === 'completed' && item._task?.transferredAt && isDbTask(item)"
                   class="text-xs bg-success-soft text-success px-2 py-1 rounded-xl font-medium"
                 >
-                  已到账 {{ formatItemReward(item) }} 积分
+                  已到账 {{ formatItemReward(item) }} {{ pointName }}
                 </span>
                 <span
                   v-else-if="item.status === 'completed' && item._task?.transferredAt"
                   class="text-xs bg-warning-soft text-warning px-2 py-1 rounded-xl font-medium"
                 >
-                  已标记转账 {{ formatItemReward(item) }} 积分
+                  已标记转账 {{ formatItemReward(item) }} {{ pointName }}
                 </span>
                 <span
                   v-else-if="item.status === 'completed' && isDbTask(item)"
                   class="text-xs bg-warning-soft text-warning px-2 py-1 rounded-xl font-medium"
                 >
-                  待发放 {{ formatItemReward(item) }} 积分
+                  待发放 {{ formatItemReward(item) }} {{ pointName }}
                 </span>
                 <span
                   v-else-if="item.status === 'completed'"
                   class="text-xs bg-warning-soft text-warning px-2 py-1 rounded-xl font-medium"
                 >
-                  待转账 {{ formatItemReward(item) }} 积分
+                  待转账 {{ formatItemReward(item) }} {{ pointName }}
                 </span>
                 <span v-else class="text-xs bg-input-bg text-text-body px-2 py-1 rounded-xl font-medium">
                   {{ getTaskStatusText(item.status, item._task) }}
@@ -224,7 +224,7 @@
               <!-- 左侧：积分 -->
               <div class="text-primary font-bold flex items-center gap-1">
                 <div class="w-3 h-3 bg-primary rounded-full"></div>
-                {{ formatItemReward(item) }} 积分
+                {{ formatItemReward(item) }} {{ pointName }}
               </div>
               <!-- 右侧：倒计时 + 右箭头按钮（固定在右下角） -->
               <div class="flex items-center gap-2 flex-shrink-0">
@@ -283,7 +283,7 @@ import { useUserStore } from '~/stores/user'
 import { useCommunityStore } from '~/stores/community'
 import { getPlazaTasksPage, getApiBaseUrl, getTaskTransactions, type Task, type TaskTag } from '~/utils/api'
 import { parseBeijingTime, getCurrentBeijingDate } from '~/utils/time'
-import { weiToToken, formatTaskRewardDisplay } from '~/utils/display'
+import { weiToToken, formatTaskRewardDisplay, getPointLabel } from '~/utils/display'
 import { getTaskStatusText } from '~/utils/taskStatus'
 
 const formatItemReward = (item: any) => {
@@ -311,6 +311,7 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 const communityStore = useCommunityStore()
+const pointName = computed(() => getPointLabel(communityStore.currentCommunity?.pointName))
 
 // 判断用户是否已登录
 const isAuthenticated = computed(() => {

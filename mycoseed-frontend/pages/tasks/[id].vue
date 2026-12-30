@@ -944,7 +944,7 @@
                     已转账
                   </p>
                   <p class="mt-1 text-xs leading-[17px] text-text-body">
-                    金额：{{ weiToToken(chainTransactions[0]?.actual_amount || chainTransactions[0]?.amount) || task.reward }} 积分
+                    金额：{{ weiToToken(chainTransactions[0]?.actual_amount || chainTransactions[0]?.amount) || task.reward }} {{ taskRewardSymbol }}
                   </p>
                   <p class="mt-0.5 text-xs leading-[17px] text-text-body">
                     转账时间：{{ formatDate(chainTransactions[0].created_at) }}
@@ -998,7 +998,7 @@
                     待转账
                   </p>
                   <p class="mt-1 text-xs leading-[17px] text-text-body">
-                    预期金额：{{ taskRewardDisplay }} 积分
+                    预期金额：{{ taskRewardDisplay }} {{ taskRewardSymbol }}
                   </p>
                 </div>
               </div>

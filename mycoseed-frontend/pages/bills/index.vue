@@ -7,7 +7,6 @@
         </svg>
       </button>
       <h1 class="text-lg font-bold text-text-title flex-1">账单中心</h1>
-      <button v-if="communityId" class="text-sm text-primary font-medium" @click="goCart">购物车</button>
     </header>
 
     <div v-if="loading" class="p-8 text-center text-text-placeholder">加载中…</div>
@@ -55,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { BillRow } from '~/utils/api'
 import { weiToToken } from '~/utils/display'
@@ -68,9 +67,6 @@ const PAGE_SIZE = 20
 const route = useRoute()
 const router = useRouter()
 const api = useApi()
-
-const communityStore = useCommunityStore()
-const communityId = computed(() => communityStore.currentCommunityId || '')
 
 const loading = ref(true)
 const loadingMore = ref(false)
@@ -128,9 +124,5 @@ async function loadMore() {
   } finally {
     loadingMore.value = false
   }
-}
-
-function goCart() {
-  router.push(`/community/${communityId.value}/cart`)
 }
 </script>

@@ -1,31 +1,44 @@
 <template>
-  <div class="min-h-screen pb-32">
-    <header class="sticky top-0 z-40 bg-card border-b border-border px-4 py-3 flex items-center gap-3">
-      <button type="button" class="p-2 -ml-2 rounded-xl hover:bg-input-bg" @click="router.back()">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-      <h1 class="text-lg font-bold flex-1 truncate">{{ detail?.event.title }}</h1>
+  <div class="max-w-[1120px] mx-auto pb-16">
+    <div class="flex items-end justify-between gap-3 mb-5 flex-wrap">
+      <div class="flex items-center gap-2 min-w-0">
+        <button
+          type="button"
+          class="w-8 h-8 rounded-lg border border-border bg-card flex items-center justify-center text-text-body hover:bg-input-bg shrink-0"
+          aria-label="返回"
+          data-testid="event-detail-back"
+          @click="router.back()"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div class="min-w-0">
+          <h1 class="text-2xl font-semibold text-text-title leading-8 truncate">{{ detail?.event.title || '活动详情' }}</h1>
+          <p class="text-[13px] text-text-body mt-0.5">查看活动信息与报名情况</p>
+        </div>
+      </div>
       <button
         v-if="isAdmin && detail?.event.participantCount === 0"
         type="button"
-        class="text-sm text-destructive"
+        class="h-8 px-3 rounded-lg border border-red-200 bg-card text-xs font-semibold text-destructive hover:bg-destructive-soft"
+        data-testid="event-delete-btn"
         @click="doDelete"
       >
         删除
       </button>
-    </header>
+    </div>
 
-    <div v-if="loading" class="p-8 text-center text-text-placeholder">加载中…</div>
+    <div v-if="loading" class="card p-8 text-center text-text-placeholder bg-card border border-border rounded-xl">加载中…</div>
     <template v-else-if="detail">
-      <div class="max-w-3xl mx-auto px-4 py-4 space-y-6" :class="{ 'opacity-60': allEnded }">
-        <div>
+      <div class="max-w-3xl space-y-5" :class="{ 'opacity-60': allEnded }">
+        <div class="bg-card border border-border rounded-xl shadow-soft p-5">
           <span
             v-if="detail.event.tag"
-            class="inline-block px-2 py-0.5 rounded text-xs text-white mb-2"
-            :style="{ backgroundColor: detail.event.tag.colorHex }"
+            class="inline-flex items-center gap-1.5 h-[23px] px-2 rounded-[7px] text-[11.5px] font-semibold text-text-title mb-2"
+            :style="{ backgroundColor: 'rgba(255,255,255,0.94)', boxShadow: `inset 0 0 0 1px ${detail.event.tag.colorHex}40` }"
           >
+            <span class="w-1.5 h-1.5 rounded-full shrink-0" :style="{ backgroundColor: detail.event.tag.colorHex }"></span>
             {{ detail.event.tag.name }}
           </span>
           <p class="text-sm text-text-placeholder whitespace-pre-wrap">{{ detail.event.description }}</p>
@@ -72,7 +85,8 @@
           <div class="flex items-center justify-between mb-3">
             <h2 class="font-bold text-text-title">参与矩阵（期次 × 成员）</h2>
             <PixelButton variant="secondary" size="sm" @click="downloadExcel">
-              📥 下载Excel
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
+              下载Excel
             </PixelButton>
           </div>
           <div class="overflow-x-auto border border-border rounded-xl">
@@ -102,25 +116,25 @@
                   >
                     <template v-if="row.cells[o.id]">
                       <div class="flex flex-col items-center gap-1">
-                        <span class="text-green-600 font-bold">✓</span>
+                        <svg class="w-3.5 h-3.5 text-success" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.75l6 6 9-13.5" /></svg>
                         <div class="text-[10px] text-text-placeholder text-center leading-tight">
                           {{ row.cells[o.id].optionTitle }}
                           <span v-if="row.cells[o.id].price > 0" class="text-primary font-medium">
-                            (¥{{ row.cells[o.id].price }})
+                            ({{ row.cells[o.id].price }} {{ pointName }})
                           </span>
                         </div>
-                        <div v-if="row.cells[o.id].remark" class="text-[10px] text-orange-500 leading-tight">
-                          📝 {{ row.cells[o.id].remark }}
+                        <div v-if="row.cells[o.id].remark" class="text-[10px] text-warning leading-tight">
+                          备注：{{ row.cells[o.id].remark }}
                         </div>
                         <template v-if="row.cells[o.id].price > 0 && row.user?.id">
                           <span
                             v-if="isPaid(o.id, row.user.id)"
-                            class="text-[10px] text-green-600"
+                            class="text-[10px] text-success"
                           >
-                            💰已付 {{ row.cells[o.id].price }}
+                            已付 {{ row.cells[o.id].price }} {{ pointName }}
                           </span>
-                          <span v-else class="text-[10px] text-orange-500">
-                            💰待付 {{ row.cells[o.id].price }}
+                          <span v-else class="text-[10px] text-warning">
+                            待付 {{ row.cells[o.id].price }} {{ pointName }}
                           </span>
                           <button
                             v-if="row.user.id === userStore.user?.id && !isPaid(o.id, row.user.id)"
@@ -156,15 +170,15 @@
                 <template v-if="detail.event.options?.some((o: any) => o.price > 0)">
                   <span
                     v-if="isPaid(p.occurrenceId, p.userId)"
-                    class="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700"
+                    class="text-xs px-1.5 py-0.5 rounded bg-success-soft text-success"
                   >
-                    已付 {{ getMyExpectedPrice(p) }} 积分
+                    已付 {{ getMyExpectedPrice(p) }} {{ pointName }}
                   </span>
                   <span
                     v-else
-                    class="text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700"
+                    class="text-xs px-1.5 py-0.5 rounded bg-warning-soft text-warning"
                   >
-                    待付 {{ getMyExpectedPrice(p) }} 积分
+                    待付 {{ getMyExpectedPrice(p) }} {{ pointName }}
                   </span>
                   <button
                     v-if="p.userId === userStore.user?.id && !isPaid(p.occurrenceId, p.userId)"
@@ -190,7 +204,7 @@
         class="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         @click.self="confirmReg = false"
       >
-        <div class="bg-card rounded-3xl p-6 max-w-sm w-full">
+        <div class="bg-card border border-border rounded-2xl p-6 max-w-sm w-full">
           <p class="text-text-body mb-4">
             确认报名后将加入购物车，请在购物车中完成付款（金额为 0 时直接报名成功）。
           </p>
@@ -208,7 +222,7 @@
         class="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4"
         @click.self="pickOptOpen = false"
       >
-        <div class="bg-card rounded-3xl p-6 max-w-sm w-full space-y-3">
+        <div class="bg-card border border-border rounded-2xl p-6 max-w-sm w-full space-y-3">
           <div class="font-bold">{{ needsOption ? '选择子选项' : '填写备注' }}</div>
           <template v-if="needsOption">
             <button
@@ -219,7 +233,7 @@
               :class="selectedOpt === o.id ? 'border-primary bg-primary/10' : 'border-border'"
               @click="selectedOpt = o.id"
             >
-              {{ o.title }} · {{ o.price ? `¥${o.price}` : '免费' }}
+              {{ o.title }} · {{ o.price ? `${o.price} ${pointName}` : '免费' }}
             </button>
           </template>
           <textarea
@@ -243,6 +257,7 @@ import PixelButton from '~/components/pixel/PixelButton.vue'
 import PixelAvatar from '~/components/pixel/PixelAvatar.vue'
 import { useCommunityStore } from '~/stores/community'
 import { getCommunityById } from '~/utils/api'
+import { getPointLabel } from '~/utils/display'
 
 definePageMeta({ layout: 'default', middleware: 'auth' })
 
@@ -257,6 +272,10 @@ const communityStore = useCommunityStore()
 
 const communityId = computed(() => route.params.id as string)
 const eventId = computed(() => route.params.eventId as string)
+const communityPointName = ref<string | undefined>(undefined)
+const pointName = computed(() =>
+  getPointLabel(communityStore.currentCommunity?.pointName || communityPointName.value)
+)
 
 const loading = ref(true)
 const detail = ref<any>(null)
@@ -371,6 +390,7 @@ async function load() {
     ])
     detail.value = d
     billingEnabled.value = community?.billingEnabled === true
+    communityPointName.value = community?.pointName
   } catch (e: any) {
     toast.add({ title: e?.message || '加载失败', color: 'red' })
     detail.value = null

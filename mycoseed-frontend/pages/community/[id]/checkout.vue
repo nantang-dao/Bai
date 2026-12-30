@@ -1,137 +1,164 @@
 <template>
-  <div class="min-h-screen pb-40">
-    <header class="sticky top-0 z-40 bg-card border-b border-border px-4 py-3 flex items-center gap-3">
-      <button type="button" class="p-2 -ml-2 rounded-xl hover:bg-input-bg" @click="router.back()">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-      <h1 class="text-lg font-bold text-text-title flex-1">确认结算</h1>
-      <NuxtLink v-if="!billingDisabled" to="/bills" class="text-sm text-primary font-medium">账单中心</NuxtLink>
-    </header>
-
-    <div v-if="loading" class="p-8 text-center text-text-placeholder">加载中…</div>
-
-    <div v-else-if="billingDisabled" class="p-10 text-center">
-      <p class="text-text-placeholder mb-4">该社区未开启账单系统</p>
-      <NuxtLink :to="`/community/${communityId}/marketplace`">
-        <PixelButton variant="secondary">返回商城</PixelButton>
-      </NuxtLink>
-    </div>
-
-    <div v-else-if="!groups.length && !orders" class="p-10 text-center text-text-placeholder">
-      没有可结算的商品
-    </div>
-
-    <div v-else class="max-w-2xl mx-auto px-4 py-4 space-y-4">
-      <!-- 失效项提示（结算被拦截时逐项展示，PRD §12.1） -->
-      <div
-        v-if="invalidItems.length"
-        class="p-3 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-700 space-y-1"
-      >
-        <div class="font-bold">以下商品已失效，已从结算中剔除：</div>
-        <div v-for="it in invalidItems" :key="it.itemId">
-          · {{ it.title || it.itemId }}（{{ itemValidityText(it.validity) }}）
+  <div class="min-h-screen pb-40" data-testid="checkout-page">
+    <div class="w-full max-w-[820px] mx-auto">
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button
+            type="button"
+            class="w-9 h-9 rounded-lg border border-border bg-card text-text-body inline-flex items-center justify-center hover:bg-muted hover:text-text-title transition-colors shrink-0"
+            aria-label="返回"
+            @click="router.back()"
+          >
+            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15.75 19.5 8.25 12l7.5-7.5" />
+            </svg>
+          </button>
+          <div class="min-w-0">
+            <h1 class="text-xl leading-7 font-semibold text-text-title">确认结算</h1>
+            <p class="text-xs text-text-body mt-0.5">核对商品与应付金额后发起付款</p>
+          </div>
         </div>
-        <NuxtLink :to="`/community/${communityId}/cart`" class="text-primary font-medium">
-          返回购物车处理
-        </NuxtLink>
+        <div class="flex items-center gap-2 shrink-0">
+          <NuxtLink
+            v-if="!billingDisabled"
+            to="/bills"
+            class="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-border bg-card text-text-title text-[13px] font-medium hover:bg-muted hover:border-border-strong transition-colors"
+          >
+            账单中心
+          </NuxtLink>
+        </div>
       </div>
 
-      <!-- 未结算：展示购物车分组 -->
-      <template v-if="!orders">
-        <div v-if="groups.length > 1" class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-sm text-amber-700">
-          本单涉及 {{ groups.length }} 个收款方，将生成 {{ groups.length }} 笔付款。
-        </div>
+      <div v-if="loading" class="rounded-xl bg-card border border-border shadow-soft p-10 text-center text-text-placeholder text-sm">加载中…</div>
 
-        <div v-for="g in groups" :key="g.key" class="rounded-2xl border border-border bg-card p-4 space-y-3">
-          <div class="flex items-center justify-between">
-            <div class="font-bold text-text-title">{{ g.label }}</div>
-            <div class="font-bold text-text-title">{{ weiToToken(g.total, decimals) }} {{ symbol }}</div>
-          </div>
-          <ul class="text-sm text-text-body space-y-1">
-            <li v-for="it in g.items" :key="it.id" class="flex justify-between">
-              <span class="truncate pr-2">{{ it.title_snapshot }} × {{ it.quantity }}</span>
-              <span class="shrink-0">{{ weiToToken(it.amount_text, decimals) }} {{ symbol }}</span>
-            </li>
-          </ul>
-          <BillingFeeBreakdown
-            :fee="null"
-            :mode="mode"
-            :decimals="decimals"
-            :symbol="symbol"
-            :gross-fallback="g.total"
-          />
-        </div>
+      <div v-else-if="billingDisabled" class="rounded-xl bg-card border border-border shadow-soft p-10 text-center">
+        <p class="text-text-placeholder text-sm mb-4">该社区未开启账单系统</p>
+        <NuxtLink
+          :to="`/community/${communityId}/marketplace`"
+          class="inline-flex items-center justify-center h-9 px-4 rounded-lg border border-border bg-card text-text-title text-sm font-medium hover:bg-muted transition-colors"
+        >返回商城</NuxtLink>
+      </div>
 
-        <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
-      </template>
+      <div v-else-if="!groups.length && !orders" class="rounded-xl bg-card border border-border shadow-soft p-10 text-center text-text-placeholder text-sm">
+        没有可结算的商品
+      </div>
 
-      <!-- 已结算：展示每笔支付单 + 抽成明细 -->
-      <template v-else>
+      <div v-else class="space-y-4">
+        <!-- 失效项提示（结算被拦截时逐项展示，PRD §12.1） -->
         <div
-          v-for="(o, idx) in orders"
-          :key="o.orderId"
-          class="rounded-2xl border border-border bg-card p-4 space-y-3"
-          :class="idx === activeIndex ? 'ring-2 ring-primary/40' : ''"
+          v-if="invalidItems.length"
+          class="p-3 rounded-xl bg-destructive-soft border border-red-200 text-sm text-destructive space-y-1"
         >
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="font-bold text-text-title">第 {{ idx + 1 }} 笔 · {{ scopeText(o.scope) }}</div>
-              <div class="text-xs text-text-placeholder">{{ formatAddress(o.payeeAddress) }}</div>
+          <div class="font-semibold">以下商品已失效，已从结算中剔除：</div>
+          <div v-for="it in invalidItems" :key="it.itemId">
+            · {{ it.title || it.itemId }}（{{ itemValidityText(it.validity) }}）
+          </div>
+          <NuxtLink :to="`/community/${communityId}/marketplace`" class="text-primary font-medium">
+            返回商城重新选择
+          </NuxtLink>
+        </div>
+
+        <!-- 未结算：展示待结算分组 -->
+        <template v-if="!orders">
+          <div v-if="groups.length > 1" class="p-3 rounded-xl bg-warning-soft border border-[#FDE3BE] text-sm text-warning">
+            本单涉及 {{ groups.length }} 个收款方，将生成 {{ groups.length }} 笔付款。
+          </div>
+
+          <div v-for="g in groups" :key="g.key" class="rounded-xl border border-border bg-card shadow-soft p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-semibold text-sm text-text-title">{{ g.label }}</div>
+              <div class="font-semibold text-sm text-text-title tabular-nums">{{ weiToToken(g.total, decimals) }} {{ symbol }}</div>
             </div>
-            <div class="text-right">
-              <div class="font-bold text-text-title">{{ weiToToken(o.amount, o.decimals) }} {{ symbol }}</div>
-              <div class="text-xs" :class="orderStatusClass(orderState[idx])">
-                {{ orderStatusText(orderState[idx]) }}
+            <ul class="text-sm text-text-body space-y-1">
+              <li v-for="it in g.items" :key="it.id" class="flex justify-between">
+                <span class="truncate pr-2">{{ it.title_snapshot }} × {{ it.quantity }}</span>
+                <span class="shrink-0 tabular-nums">{{ weiToToken(it.amount_text, decimals) }} {{ symbol }}</span>
+              </li>
+            </ul>
+            <BillingFeeBreakdown
+              :fee="null"
+              :mode="mode"
+              :decimals="decimals"
+              :symbol="symbol"
+              :gross-fallback="g.total"
+            />
+          </div>
+
+          <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+        </template>
+
+        <!-- 已结算：展示每笔支付单 + 抽成明细 -->
+        <template v-else>
+          <div
+            v-for="(o, idx) in orders"
+            :key="o.orderId"
+            class="rounded-xl border border-border bg-card shadow-soft p-4 space-y-3"
+            :class="idx === activeIndex ? 'ring-2 ring-primary/40' : ''"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-semibold text-sm text-text-title">第 {{ idx + 1 }} 笔 · {{ scopeText(o.scope) }}</div>
+                <div class="text-xs text-text-placeholder truncate">{{ formatAddress(o.payeeAddress) }}</div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-semibold text-sm text-text-title tabular-nums">{{ weiToToken(o.amount, o.decimals) }} {{ symbol }}</div>
+                <div class="text-xs" :class="orderStatusClass(orderState[idx])">
+                  {{ orderStatusText(orderState[idx]) }}
+                </div>
               </div>
             </div>
+            <BillingFeeBreakdown
+              :fee="o.feeSnapshot"
+              :mode="mode"
+              :decimals="o.decimals"
+              :symbol="symbol"
+              :gross-fallback="o.amount"
+            />
+            <button
+              v-if="!isOrderDone(idx)"
+              type="button"
+              class="w-full inline-flex items-center justify-center h-9 px-4 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition-colors"
+              @click="openDialog(idx)"
+            >
+              {{ idx === activeIndex ? '继续付款' : '开始付款' }}
+            </button>
           </div>
-          <BillingFeeBreakdown
-            :fee="o.feeSnapshot"
-            :mode="mode"
-            :decimals="o.decimals"
-            :symbol="symbol"
-            :gross-fallback="o.amount"
-          />
-          <PixelButton
-            v-if="!isOrderDone(idx)"
-            variant="primary"
-            block
-            @click="openDialog(idx)"
-          >
-            {{ idx === activeIndex ? '继续付款' : '开始付款' }}
-          </PixelButton>
-        </div>
 
-        <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
+          <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
-        <div v-if="allDone" class="p-4 rounded-2xl bg-green-50 border border-green-200 text-sm text-green-700 text-center">
-          全部付款已完成 ✅
-        </div>
-      </template>
+          <div v-if="allDone" class="p-4 rounded-xl bg-success-soft border border-green-200 text-sm text-success text-center inline-flex items-center justify-center gap-1.5 w-full">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 12.75 6 6 9-13.5" /></svg>
+            全部付款已完成
+          </div>
+        </template>
+      </div>
     </div>
 
     <!-- 底部操作栏 -->
     <div
       v-if="!loading && (groups.length || orders)"
-      class="fixed bottom-0 left-60 right-0 bg-card border-t border-border px-4 py-3 z-30"
+      class="fixed bottom-0 left-0 lg:left-60 right-0 bg-card border-t border-border px-4 py-3 z-30"
     >
-      <div class="max-w-2xl mx-auto flex items-center gap-3">
+      <div class="max-w-[820px] mx-auto flex items-center gap-3">
         <div class="flex-1">
           <div class="text-xs text-text-placeholder">{{ orders ? '应付合计' : '合计' }}</div>
-          <div class="text-lg font-bold text-text-title">{{ payableDisplay }} {{ symbol }}</div>
+          <div class="text-lg font-bold text-text-title tabular-nums">{{ payableDisplay }} {{ symbol }}</div>
         </div>
-        <PixelButton
+        <button
           v-if="!orders"
-          variant="primary"
+          type="button"
+          class="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-primary text-white text-sm font-semibold hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="submitting || !groups.length"
           @click="doCheckout"
         >
           {{ submitting ? '结算中…' : '确认结算' }}
-        </PixelButton>
-        <NuxtLink v-else-if="allDone" to="/bills">
-          <PixelButton variant="success">查看账单</PixelButton>
+        </button>
+        <NuxtLink
+          v-else-if="allDone"
+          to="/bills"
+          class="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-success text-white text-sm font-semibold hover:opacity-90 transition-opacity"
+        >
+          查看账单
         </NuxtLink>
       </div>
     </div>
@@ -152,7 +179,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import PixelButton from '~/components/pixel/PixelButton.vue'
 import BillingFeeBreakdown from '~/components/billing/BillingFeeBreakdown.vue'
 import BillingPaymentDialog from '~/components/billing/BillingPaymentDialog.vue'
 import {
@@ -341,7 +367,7 @@ async function onHeld() {
 
 function onCancelled() {
   dialogOpen.value = false
-  router.push(`/community/${communityId.value}/cart`)
+  router.push(`/community/${communityId.value}/marketplace`)
 }
 
 onMounted(async () => {

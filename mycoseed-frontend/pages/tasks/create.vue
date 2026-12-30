@@ -266,7 +266,17 @@
 
               <div class="space-y-2" data-testid="points-mode-picker">
                 <label class="block text-[13px] font-semibold leading-[18px] text-text-title">积分结算类型</label>
-                <div class="flex flex-col gap-2">
+                <div
+                  v-if="communityRequiresChain"
+                  class="flex h-[42px] items-center gap-2.5 rounded-lg border border-[#BFDBFE] bg-primary-soft px-3 text-[13px] font-semibold text-primary"
+                  data-testid="points-mode-locked"
+                >
+                  <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z" />
+                  </svg>
+                  <span>链上积分（NT · Semi）</span>
+                </div>
+                <div v-else class="flex flex-col gap-2">
                   <label
                     class="flex h-[42px] cursor-pointer items-center gap-2.5 rounded-lg border px-3 text-[13px] transition-all"
                     :class="pointsMode === 'db' ? 'border-[#BFDBFE] bg-primary-soft font-semibold text-primary' : 'border-border bg-muted font-medium text-text-title'"
@@ -295,7 +305,7 @@
                   </label>
                 </div>
                 <p v-if="pointsMode === 'chain'" class="pl-3.5 text-xs leading-[17px] text-text-placeholder">
-                  接包方也需绑定 Semi 才能领取本任务
+                  {{ communityRequiresChain ? '本社区仅支持链上积分（NT），接包方也需绑定 Semi 才能领取本任务' : '接包方也需绑定 Semi 才能领取本任务' }}
                 </p>
               </div>
             </div>
@@ -837,6 +847,7 @@ import { createTask, getApiBaseUrl, getCommunityMembers } from '~/utils/api'
 import { useApi } from '~/composables/useApi'
 import { useToast } from '~/composables/useToast'
 import { getCurrentBeijingTime } from '~/utils/time'
+import { getPointLabel } from '~/utils/display'
 import { useCommunityStore } from '~/stores/community'
 import { useUserStore } from '~/stores/user'
 
@@ -852,15 +863,17 @@ const navigateTo = (path: string) => router.push(path)
 const pointsMode = ref<'db' | 'chain'>('db')
 const rewardMode = ref<'fixed' | 'range'>('fixed')
 const communityPointName = computed(
-  () => communityStore.currentCommunity?.pointName || '积分'
+  () => getPointLabel(communityStore.currentCommunity?.pointName)
+)
+const communityRequiresChain = computed(
+  () => communityStore.currentCommunity?.pointsMode === 'chain'
 )
 const hasSemiBound = computed(
   () => !!(userStore.user as any)?.semi_id || !!(userStore.user as any)?.hasSemi
 )
 
 const syncDefaultPointsMode = () => {
-  const mode = communityStore.currentCommunity?.pointsMode
-  pointsMode.value = mode === 'chain' ? 'chain' : 'db'
+  pointsMode.value = communityRequiresChain.value ? 'chain' : 'db'
 }
 
 const promptSemiRequired = (message: string) => {
@@ -1021,13 +1034,13 @@ const rewardExplanation = computed(() => {
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min >= max) {
       return ''
     }
-    return `如果都完成任务，则预计支付约 ${min * limit}~${max * limit} 积分`
+    return `如果都完成任务，则预计支付约 ${min * limit}~${max * limit} ${communityPointName.value}`
   }
   const reward = parseInt(String(taskForm.value.reward), 10) || 0
   if (reward <= 0) {
     return ''
   }
-  return `如果都完成任务，则最多支付 ${reward * limit} 积分`
+  return `如果都完成任务，则最多支付 ${reward * limit} ${communityPointName.value}`
 })
 
 // 右侧实时预览与摘要（仅 UI 展示，不参与提交）
@@ -1042,18 +1055,20 @@ const rewardPreviewText = computed(() => {
     const min = parseInt(String(taskForm.value.rewardMin), 10)
     const max = parseInt(String(taskForm.value.rewardMax), 10)
     if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min >= max) {
-      return '积分待定'
+      return `${communityPointName.value}待定`
     }
-    return `${min}~${max} 积分`
+    return `${min}~${max} ${communityPointName.value}`
   }
   const reward = parseInt(String(taskForm.value.reward), 10)
   if (!Number.isInteger(reward) || reward < 1) {
-    return '积分待定'
+    return `${communityPointName.value}待定`
   }
-  return `${reward} 积分`
+  return `${reward} ${communityPointName.value}`
 })
 const pointsModeLabel = computed(() =>
-  pointsMode.value === 'chain' ? '链上积分（NT · Semi）' : `社区积分（${communityPointName.value}）`
+  communityRequiresChain.value || pointsMode.value === 'chain'
+    ? '链上积分（NT · Semi）'
+    : `社区积分（${communityPointName.value}）`
 )
 const formatPreviewDate = (value: string) => {
   if (!value) return '未设置'
@@ -1242,6 +1257,10 @@ const publishTask = async () => {
     // 如果未填写任务领取时间，使用当前时间
     const startDate = taskForm.value.startDate || getCurrentDateTimeString()
 
+    if (communityRequiresChain.value) {
+      pointsMode.value = 'chain'
+    }
+
     if (pointsMode.value === 'chain' && !hasSemiBound.value) {
       promptSemiRequired('发布链上积分任务前请先绑定 Semi 账号')
       return
@@ -1264,7 +1283,7 @@ const publishTask = async () => {
       assignedUserIds: assignedUserIds,
       communityId: communityStore.currentCommunityId || undefined,  // 所属社区
       tagIds: selectedTagIds.value.length > 0 ? selectedTagIds.value : undefined,  // 标签
-      pointsMode: pointsMode.value,
+      pointsMode: communityRequiresChain.value ? 'chain' : pointsMode.value,
       rewardMode: rewardMode.value,
       rewardMin,
       rewardMax,
@@ -1430,6 +1449,7 @@ watch(
 )
 
 watch(() => communityStore.currentCommunityId, () => {
+  syncDefaultPointsMode()
   loadUsers()
   if (assignUser.value) {
     // 清空已选择的用户（因为可能不属于新社区）
