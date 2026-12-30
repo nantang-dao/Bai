@@ -191,11 +191,46 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg>
                 <span>报名截止 {{ fmtDateTime(ev.registrationEnd) }}</span>
               </div>
+              <div
+                v-if="ev.locationText"
+                class="meta-row ec-location"
+                :data-testid="`event-location-${ev.id}`"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" /><path d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" /></svg>
+                <span>地点：{{ ev.locationText }}</span>
+              </div>
             </div>
 
-            <div class="ec-people">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" /></svg>
-              <span>已报 <b>{{ ev.participantCount }}</b> 人</span>
+            <div class="ec-people-wrap">
+              <div class="ec-people" :data-testid="`event-capacity-${ev.id}`">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" /></svg>
+                <span v-if="capacityOf(ev) != null">
+                  已报 <b>{{ joinedCountOf(ev) }}</b> / {{ capacityOf(ev) }} 人
+                </span>
+                <span v-else>已报 <b>{{ ev.participantCount }}</b> 人</span>
+                <span
+                  v-if="capacityOf(ev) != null"
+                  class="ec-remain"
+                  :class="{ full: remainOf(ev) <= 0 }"
+                >
+                  {{ remainOf(ev) > 0 ? `剩余 ${remainOf(ev)} 个名额` : '已满员' }}
+                </span>
+              </div>
+              <div
+                v-if="capacityOf(ev) != null"
+                class="ec-progress"
+                role="progressbar"
+                aria-label="报名进度"
+                aria-valuemin="0"
+                :aria-valuemax="capacityOf(ev)"
+                :aria-valuenow="Math.min(joinedCountOf(ev), capacityOf(ev) ?? 0)"
+              >
+                <div
+                  class="ec-progress-fill"
+                  :class="{ full: remainOf(ev) <= 0 }"
+                  :style="{ width: progressPct(ev) + '%' }"
+                ></div>
+              </div>
             </div>
 
             <div class="ec-foot">
@@ -762,6 +797,27 @@ function priceInfo(ev: CommunityEventListItem): { free: boolean; text: string; u
   if (!positive.length) return { free: true, text: '免费', unit: '' }
   const min = Math.min(...positive)
   return { free: false, text: `${min} ${pointName.value}起`, unit: ev.options.length > 1 ? '' : '/ 人' }
+}
+
+function capacityOf(ev: CommunityEventListItem): number | null {
+  const c = ev.maxCapacity
+  return typeof c === 'number' && c > 0 ? c : null
+}
+
+function joinedCountOf(ev: CommunityEventListItem): number {
+  return ev.participantUserCount ?? ev.participantCount ?? 0
+}
+
+function remainOf(ev: CommunityEventListItem): number {
+  const c = capacityOf(ev)
+  if (c == null) return 0
+  return Math.max(0, c - joinedCountOf(ev))
+}
+
+function progressPct(ev: CommunityEventListItem): number {
+  const c = capacityOf(ev)
+  if (c == null) return 0
+  return Math.min(100, Math.max(0, Math.round((joinedCountOf(ev) / c) * 100)))
 }
 
 // ==================== 标签颜色（真实标签色） ====================
@@ -1591,18 +1647,43 @@ watch(communityId, async () => {
 .meta-row svg { color: var(--placeholder); flex-shrink: 0; }
 .meta-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.ec-people-wrap { margin-top: 10px; margin-bottom: 14px; }
 .ec-people {
-  margin-top: 10px;
-  margin-bottom: 14px;
   display: flex;
   align-items: center;
   gap: 7px;
+  flex-wrap: wrap;
+  row-gap: 3px;
   font-size: 12.5px;
   line-height: 20px;
   color: var(--body);
+  min-width: 0;
 }
 .ec-people svg { color: var(--brand); flex-shrink: 0; }
 .ec-people b { font-size: 14px; font-weight: 700; color: var(--title); font-variant-numeric: tabular-nums; }
+.ec-people .ec-remain {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--placeholder);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ec-people .ec-remain.full { color: #DC2626; font-weight: 600; }
+.ec-progress {
+  margin-top: 7px;
+  height: 6px;
+  border-radius: 999px;
+  background: #E8EEFA;
+  overflow: hidden;
+}
+.ec-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+  transition: width 0.25s ease;
+}
+.ec-progress-fill.full { background: #EF4444; }
+.ec-location svg { color: var(--brand); }
 
 .ec-foot {
   margin-top: auto;
@@ -1640,6 +1721,8 @@ watch(communityId, async () => {
 .event-card.is-ended .ec-people { color: var(--placeholder); }
 .event-card.is-ended .meta-row svg,
 .event-card.is-ended .ec-people svg { color: #B2B8C6; }
+.event-card.is-ended .ec-location svg { color: #B2B8C6; }
+.event-card.is-ended .ec-progress-fill { background: #B2B8C6; }
 .event-card.is-ended .date-tile { background: #F4F6FA; border-color: var(--border); }
 .event-card.is-ended .date-tile .m { color: var(--placeholder); }
 .event-card.is-ended .date-tile .d { color: var(--body); }
