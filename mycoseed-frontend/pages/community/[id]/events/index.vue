@@ -3,32 +3,56 @@
     <!-- ==================== 页头（标题 + 操作 + 标签筛选 + 我的活动） ==================== -->
     <header class="card events-head" data-testid="events-page-header">
       <div class="head-row">
-        <div class="head-left">
+        <div class="head-title-row">
           <h1 class="page-title">活动</h1>
-          <p class="page-sub">
-            发现{{ communityName ? communityName + '社区' : '社区' }}里的线下共学、乡村体验与工作坊，报名参与，认识邻里。
-          </p>
+          <div class="head-right">
+            <div v-if="isSuperAdmin || canCreateEvent" class="head-actions">
+              <NuxtLink
+                v-if="isSuperAdmin"
+                :to="`/community/${communityId}/events/calendar-settings`"
+                class="btn btn-secondary btn-sm"
+                data-testid="tag-manage-btn"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" /><path d="M6.5 6.5h.01" /></svg>
+                标签管理
+              </NuxtLink>
+              <NuxtLink
+                v-if="canCreateEvent"
+                :to="`/community/${communityId}/events/create`"
+                class="btn btn-primary btn-sm"
+                data-testid="create-event-btn"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                创建活动
+              </NuxtLink>
+            </div>
+            <div class="view-toggle" role="group" aria-label="视图切换">
+              <button
+                type="button"
+                :class="{ active: viewMode === 'list' }"
+                :aria-pressed="viewMode === 'list'"
+                data-testid="view-toggle-list"
+                @click="viewMode = 'list'"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
+                列表
+              </button>
+              <button
+                type="button"
+                :class="{ active: viewMode === 'calendar' }"
+                :aria-pressed="viewMode === 'calendar'"
+                data-testid="view-toggle-calendar"
+                @click="switchToCalendar()"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg>
+                日历
+              </button>
+            </div>
+          </div>
         </div>
-        <div class="head-actions">
-          <NuxtLink
-            v-if="isSuperAdmin"
-            :to="`/community/${communityId}/events/calendar-settings`"
-            class="btn btn-secondary btn-sm"
-            data-testid="tag-manage-btn"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" /><path d="M6.5 6.5h.01" /></svg>
-            标签管理
-          </NuxtLink>
-          <NuxtLink
-            v-if="canCreateEvent"
-            :to="`/community/${communityId}/events/create`"
-            class="btn btn-primary btn-sm"
-            data-testid="create-event-btn"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4.5v15m7.5-7.5h-15" /></svg>
-            创建活动
-          </NuxtLink>
-        </div>
+        <p class="page-sub">
+          发现{{ communityName ? communityName + '社区' : '社区' }}里的线下共学、乡村体验与工作坊，报名参与，认识邻里。
+        </p>
       </div>
 
       <div class="tag-bar">
@@ -464,30 +488,6 @@
           </NuxtLink>
         </div>
       </template>
-    </div>
-
-    <!-- 底部悬浮：列表 / 日历 切换（原设计） -->
-    <div class="view-toggle-wrap">
-      <div class="view-toggle" role="group" aria-label="视图切换">
-        <button
-          type="button"
-          :class="{ active: viewMode === 'list' }"
-          data-testid="view-toggle-list"
-          @click="viewMode = 'list'"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" /></svg>
-          列表
-        </button>
-        <button
-          type="button"
-          :class="{ active: viewMode === 'calendar' }"
-          data-testid="view-toggle-calendar"
-          @click="switchToCalendar()"
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" /></svg>
-          日历
-        </button>
-      </div>
     </div>
 
     <Teleport to="body">
@@ -1361,12 +1361,25 @@ watch(communityId, async () => {
 .events-head { margin-bottom: 16px; }
 .head-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  flex-direction: column;
+  gap: 4px;
   padding: 18px 22px 14px;
 }
-.head-left { min-width: 0; }
+.head-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+.head-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
 .page-title {
   margin: 0;
   font-size: 23px;
@@ -1375,7 +1388,7 @@ watch(communityId, async () => {
   color: var(--title);
   letter-spacing: 0.005em;
 }
-.page-sub { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--body); }
+.page-sub { margin: 0; font-size: 13px; line-height: 20px; color: var(--body); }
 .head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
 
 .tag-bar {
@@ -1771,44 +1784,35 @@ watch(communityId, async () => {
 }
 .list-more { display: flex; justify-content: center; padding: 18px 0 0; }
 
-/* ---------------- Floating view toggle (original bottom centered pill) ---------------- */
-.view-toggle-wrap {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 76px;
-  z-index: 40;
-  display: flex;
-  justify-content: center;
-  padding: 0 16px;
-  pointer-events: none;
-}
+/* ---------------- View toggle (list / calendar segmented pill in page head) ---------------- */
 .view-toggle {
-  pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
+  gap: 2px;
+  padding: 3px;
   border-radius: 999px;
   background: #fff;
   border: 1px solid var(--border);
-  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.06), 0 12px 32px rgba(16, 24, 40, 0.12);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  flex-shrink: 0;
 }
 .view-toggle button {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 38px;
-  padding: 0 20px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 13px;
   border-radius: 999px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 500;
   color: var(--body);
   white-space: nowrap;
   background: transparent;
   border: 0;
   cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
+.view-toggle button:hover:not(.active) { background: var(--input-bg); color: var(--title); }
 .view-toggle button.active {
   background: var(--brand);
   color: #fff;
@@ -1898,10 +1902,6 @@ watch(communityId, async () => {
 .task-calendar-card { border-width: 1px; border-style: solid; background: #fff; }
 
 /* ---------------- Responsive ---------------- */
-@media (min-width: 1024px) {
-  .view-toggle-wrap { left: 240px; bottom: 24px; }
-}
-
 @media (max-width: 1279px) {
   .events-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1917,8 +1917,9 @@ watch(communityId, async () => {
 @media (max-width: 640px) {
   .events-page { padding-bottom: 88px; }
   .events-head { margin-bottom: 12px; }
-  .head-row { flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
-  .head-actions { justify-content: flex-start; }
+  .head-row { gap: 6px; padding: 16px; }
+  .head-title-row { gap: 8px; }
+  .view-toggle button { height: 28px; padding: 0 11px; font-size: 12px; }
   .tag-bar { padding: 10px 16px; }
   .filter-row { padding: 10px 16px; }
   .filter-right { width: 100%; }
